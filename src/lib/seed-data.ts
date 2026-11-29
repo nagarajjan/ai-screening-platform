@@ -1,0 +1,521 @@
+import { Campaign } from '@/types';
+
+export const SEED_CAMPAIGNS: Campaign[] = [
+  {
+    id: 'seed-recruitment-01',
+    slug: 'talent-ai-adoption-pm',
+    title: 'Enterprise AI Adoption Program Manager Screening',
+    domainCategory: 'Talent & Recruitment',
+    screeningObjective: 'Evaluate candidate maturity in driving generative AI deployment across regulated business units, change governance, and ROI metrics.',
+    agentPersona: {
+      name: 'Aria (Talent Lead AI)',
+      tone: 'Professional, inquisitive, objective, and encouraging',
+      greeting: 'Welcome! I am Aria, the AI screening partner for the Enterprise AI Adoption team. Today I will assess your strategic approach to deploying AI, managing stakeholder change, and enforcing governance.'
+    },
+    targetAudienceType: 'Job Candidates',
+    audienceBackgroundDetails: {
+      inclusionRules: [
+        'Minimum 3+ years managing technology or AI change initiatives',
+        'Valid work authorization in US or Ontario (Canada)',
+        'Demonstrated cross-functional governance experience with legal/compliance'
+      ],
+      exclusionRules: [
+        'Candidates requiring immediate visa sponsorship not supported',
+        'Pure individual contributors without cross-team delivery ownership'
+      ],
+      demographics: 'Experienced Technical Program Managers, Transformation Leads, or Enterprise AI Consultants',
+      eligibilityConstraints: 'Must be available within 30-45 days and commit to hybrid/flexible hub schedule.'
+    },
+    gatekeeperQuestions: [
+      {
+        id: 'gk-work-auth',
+        question: 'Do you currently hold valid work authorization in the US or Ontario, Canada without requiring sponsorship?',
+        type: 'dropdown',
+        options: ['Yes, fully authorized (US / Canada)', 'No, requires immediate visa sponsorship'],
+        required: true,
+        hardStop: {
+          operator: 'equals',
+          value: 'No, requires immediate visa sponsorship',
+          disqualificationReason: 'This role currently requires pre-existing work authorization in the designated jurisdictions.'
+        }
+      },
+      {
+        id: 'gk-experience-years',
+        question: 'How many years of experience do you possess leading enterprise AI, digital transformation, or large-scale product rollouts?',
+        type: 'numeric',
+        placeholder: 'e.g., 4',
+        required: true,
+        hardStop: {
+          operator: 'less_than',
+          value: 3,
+          disqualificationReason: 'A minimum of 3 years of enterprise transformation/AI rollout leadership is required for this senior screening.'
+        }
+      },
+      {
+        id: 'gk-reg-domain',
+        question: 'Have you previously led projects subject to corporate governance, information security, or compliance reviews?',
+        type: 'boolean',
+        required: true,
+        hardStop: {
+          operator: 'equals',
+          value: false,
+          disqualificationReason: 'Experience operating under regulatory, security, or enterprise compliance scrutiny is a mandatory baseline.'
+        }
+      }
+    ],
+    insightCategories: [
+      'Change Management & Governance',
+      'Technical Architecture Understanding',
+      'Executive Stakeholder Alignment',
+      'Value Metrics & ROI Tracking',
+      'Risk & Guardrails Implementation'
+    ],
+    questions: [
+      {
+        id: 'rec-q1',
+        category: 'Change Management & Governance',
+        questionText: 'Can you describe a specific enterprise AI or digital tool you introduced to a hesitant business unit? What formal change governance or enablement structure did you establish?',
+        validationRule: 'Candidate must cite a concrete tool/project, specific user reluctance issues, and an explicit governance or training mechanism utilized.',
+        positiveSignals: [
+          'Structured change management methodology (e.g. ADKAR, pilot champions)',
+          'Clear acceptable use policy or AI council involvement',
+          'Metrics-driven adoption milestones'
+        ],
+        negativeSignals: [
+          'Vague claims without identifying the business unit or tool',
+          'Lack of resistance mitigation strategy',
+          'Over-reliance on top-down executive mandates without bottom-up buy-in'
+        ],
+        followUpHint: 'Could you clarify the specific governance model or change champion network you put in place to handle that hesitation?'
+      },
+      {
+        id: 'rec-q2',
+        category: 'Technical Architecture Understanding',
+        questionText: 'How do you evaluate whether a business workflow is better solved via Retrieval-Augmented Generation (RAG), fine-tuning, or standard API automation?',
+        validationRule: 'Candidate must explain trade-offs between at least two architectural approaches with respect to data freshness, cost, or hallucination risk.',
+        positiveSignals: [
+          'Mentions data freshness, context window limits, and latency',
+          'Understands latency/cost curve of fine-tuning vs. RAG',
+          'Emphasizes vector database or search index reliability'
+        ],
+        negativeSignals: [
+          'Confuses fine-tuning with prompt engineering',
+          'Fails to discuss hallucination or data privacy guardrails',
+          'Treats AI as a silver bullet for every workflow'
+        ],
+        followUpHint: 'What specific technical trade-offs (such as latency, cost, or hallucination risk) guided that architectural decision?'
+      },
+      {
+        id: 'rec-q3',
+        category: 'Executive Stakeholder Alignment',
+        questionText: 'When Legal, InfoSec, and Business Heads disagree on AI risk tolerance, how do you facilitate consensus without stalling deployment?',
+        validationRule: 'Candidate must describe a structured mediation or risk-tiering approach with defined decision rights or escalation pathways.',
+        positiveSignals: [
+          'Risk-tiering matrix (low, medium, high blast radius)',
+          'Clear steering committee or RACI framework',
+          'Pragmatic red-teaming or sandbox staging'
+        ],
+        negativeSignals: [
+          'Bypassing security or legal teams',
+          'Paralysis from lack of clear decision authority',
+          'Dismissive attitude towards compliance obligations'
+        ],
+        followUpHint: 'Could you share how you structured the decision matrix or RACI to align InfoSec and Business leaders?'
+      },
+      {
+        id: 'rec-q4',
+        category: 'Value Metrics & ROI Tracking',
+        questionText: 'What quantitative KPIs or business outcomes do you track to validate that an AI program is generating tangible financial or productivity return?',
+        validationRule: 'Candidate must articulate at least two distinct quantitative metrics (e.g., hours saved, cycle time reduction, gross margin uplift, error reduction rate).',
+        positiveSignals: [
+          'Direct financial metrics (cost takeout, revenue enablement)',
+          'Productivity metrics (cycle time compression, ticket deflection rate)',
+          'Measurement of user retention and active workflow completion'
+        ],
+        negativeSignals: [
+          'Vague metrics like "satisfaction" without quantitative rigor',
+          'Measuring vanity metrics only (e.g., number of prompt calls)',
+          'No baseline measurement prior to launch'
+        ],
+        followUpHint: 'What specific baseline and quantitative formulas did you use to measure that return?'
+      },
+      {
+        id: 'rec-q5',
+        category: 'Risk & Guardrails Implementation',
+        questionText: 'Walk me through how you implement guardrails against prompt injection, data leakage, and toxic model outputs in production.',
+        validationRule: 'Candidate must detail specific architectural or operational controls (e.g., input sanitization, PII redaction, output evaluation, human-in-the-loop).',
+        positiveSignals: [
+          'Layered defense (pre-guardrail filter, model evaluation, post-sanitization)',
+          'Automated PII scrubbing and zero-retention vendor agreements',
+          'Continuous red-teaming and prompt vulnerability audits'
+        ],
+        negativeSignals: [
+          'Assumes the frontier model provider handles all security natively',
+          'No mention of PII or enterprise data exfiltration prevention',
+          'Absence of human-in-the-loop verification for critical actions'
+        ],
+        followUpHint: 'Can you specify the exact input/output filters or human-in-the-loop controls applied to protect enterprise data?'
+      }
+    ],
+    asrNormalizationMap: {
+      'rag': 'RAG',
+      'retrieval augmented generation': 'Retrieval-Augmented Generation (RAG)',
+      'soc 2': 'SOC 2',
+      'soc two': 'SOC 2',
+      'gen ai': 'GenAI',
+      'llm': 'LLM',
+      'llms': 'LLMs',
+      'roi': 'ROI',
+      'kpi': 'KPI',
+      'kpis': 'KPIs',
+      'pii': 'PII',
+      'raci': 'RACI',
+      'okr': 'OKR',
+      'okrs': 'OKRs',
+      'adkar': 'ADKAR'
+    },
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'seed-healthcare-02',
+    slug: 'healthcare-adr-screen',
+    title: 'Post-Therapy Pharmacovigilance & Adverse Drug Reaction Screening',
+    domainCategory: 'Healthcare / ADR Screening',
+    screeningObjective: 'Capture and evaluate post-treatment adverse drug events, grading symptom severity, onset latency, and concomitant medicine interactions.',
+    agentPersona: {
+      name: 'Dr. Clara (Clinical Safety AI)',
+      tone: 'Empathetic, rigorous, calm, clinically precise, and patient-first',
+      greeting: 'Hello. I am Dr. Clara from the Clinical Safety and Pharmacovigilance monitoring team. Your comfort and safety are our highest priorities. I will guide you through a gentle check-in regarding how you are feeling after your recent treatment.'
+    },
+    targetAudienceType: 'Patients / Clinical Subjects',
+    audienceBackgroundDetails: {
+      inclusionRules: [
+        'Patient prescribed or receiving therapy within the last 180 days',
+        'Aged 18 years or older (or legally authorized representative present)',
+        'Able to report subjective symptoms and medications'
+      ],
+      exclusionRules: [
+        'Acute life-threatening emergency requiring immediate emergency response (911)',
+        'Inability to provide medical self-report or consent'
+      ],
+      demographics: 'Adult outpatients receiving targeted biologic, monoclonal antibody, or specialty oncology therapy',
+      eligibilityConstraints: 'Non-emergency screening only. Urgent anaphylaxis or acute distress must immediately dial emergency services.'
+    },
+    gatekeeperQuestions: [
+      {
+        id: 'gk-emergency',
+        question: 'Are you currently experiencing acute life-threatening emergency symptoms such as severe shortness of breath, sudden facial swelling, or chest pain?',
+        type: 'boolean',
+        required: true,
+        hardStop: {
+          operator: 'equals',
+          value: true,
+          disqualificationReason: 'IMMEDIATE SAFETY ALERT: For acute emergency symptoms such as chest pain or breathing distress, please dial 911 or visit the nearest emergency room immediately.'
+        }
+      },
+      {
+        id: 'gk-therapy-active',
+        question: 'Did you receive or start the prescribed therapy within the past 6 months?',
+        type: 'dropdown',
+        options: ['Yes, within the past 6 months', 'No, more than 6 months ago', 'Never received this therapy'],
+        required: true,
+        hardStop: {
+          operator: 'not_equals',
+          value: 'Yes, within the past 6 months',
+          disqualificationReason: 'This screening protocol is strictly designated for patients who received therapy within the 6-month post-treatment surveillance window.'
+        }
+      },
+      {
+        id: 'gk-age',
+        question: 'Are you at least 18 years of age (or completing on behalf of an adult dependent)?',
+        type: 'boolean',
+        required: true,
+        hardStop: {
+          operator: 'equals',
+          value: false,
+          disqualificationReason: 'Participants must be at least 18 years of age to complete this self-guided screening.'
+        }
+      }
+    ],
+    insightCategories: [
+      'Symptom Severity',
+      'Onset Timeline',
+      'Concomitant Medications',
+      'Daily Functioning Impact',
+      'Organ System Involvement'
+    ],
+    questions: [
+      {
+        id: 'med-q1',
+        category: 'Symptom Severity',
+        questionText: 'What specific physical or neurological symptoms have you noticed since your treatment, and how would you rate their intensity on a mild, moderate, or severe scale?',
+        validationRule: 'Participant must name at least one distinct physical sensation or symptom and state its intensity level.',
+        positiveSignals: [
+          'Mild, transient discomfort consistent with known benign profile',
+          'Symptoms resolving spontaneously without emergency intervention',
+          'Clear anatomical localization'
+        ],
+        negativeSignals: [
+          'Severe or escalating intensity (Grade 3/4)',
+          'Rapidly worsening skin eruptions, blistering, or mucosal involvement',
+          'Neurological deficits, syncope, or uncharacteristic confusion'
+        ],
+        followUpHint: 'Could you describe the exact symptom and whether it feels mild, moderate, or severe?'
+      },
+      {
+        id: 'med-q2',
+        category: 'Onset Timeline',
+        questionText: 'When did these symptoms first appear relative to your last dose, and are they constant, intermittent, or getting progressively worse?',
+        validationRule: 'Participant must provide an approximate time frame (e.g., hours, days, weeks) and characterize the temporal pattern (e.g., constant, intermittent, worsening).',
+        positiveSignals: [
+          'Clear onset timeline within expected pharmacodynamic window',
+          'Intermittent or subsiding frequency',
+          'Predictable pattern following administration'
+        ],
+        negativeSignals: [
+          'Sudden acute onset within minutes of administration',
+          'Progressively worsening duration without relief',
+          'Delayed secondary flare after initial resolution'
+        ],
+        followUpHint: 'How many days or hours after your dose did the symptoms begin, and is it getting better or worse over time?'
+      },
+      {
+        id: 'med-q3',
+        category: 'Concomitant Medications',
+        questionText: 'Are you currently taking any other prescription drugs, over-the-counter painkillers, herbal supplements, or antibiotics alongside your therapy?',
+        validationRule: 'Participant must explicitly name other products taken, or clearly state that they take zero other medications or supplements.',
+        positiveSignals: [
+          'Detailed reporting of OTC and prescription drugs with dosages',
+          'Verification of no CYP450 interacting substances or St. John Wort',
+          'High compliance with co-prescribed prophylactic meds'
+        ],
+        negativeSignals: [
+          'Concurrent use of known hepatotoxic, nephrotoxic, or QT-prolonging agents',
+          'Unreported herbal remedies with high interaction risk',
+          'Omission of prescribed protective medications'
+        ],
+        followUpHint: 'Please name any over-the-counter pills, supplements, or prescriptions you take, or confirm if you take none.'
+      },
+      {
+        id: 'med-q4',
+        category: 'Daily Functioning Impact',
+        questionText: 'How has this affected your ability to perform everyday activities such as working, walking, preparing meals, or sleeping?',
+        validationRule: 'Participant must specify whether daily routine, sleep, mobility, or work tasks have been disrupted or remain unaffected.',
+        positiveSignals: [
+          'Able to maintain independent activities of daily living (ADLs)',
+          'Normal appetite and undisturbed sleep cycle',
+          'Minimal work or mobility interference'
+        ],
+        negativeSignals: [
+          'Inability to perform basic self-care (bathing, feeding, walking)',
+          'Severe insomnia or debilitating fatigue preventing out-of-bed activity',
+          'Missed work or required caregiver assistance'
+        ],
+        followUpHint: 'Can you mention whether this has interrupted your sleep, ability to walk, or daily work tasks?'
+      },
+      {
+        id: 'med-q5',
+        category: 'Organ System Involvement',
+        questionText: 'Have you observed any systemic signs such as unexplained fever, yellowing of the eyes or skin, dark urine, unusual bruising, or persistent gastrointestinal upset?',
+        validationRule: 'Participant must confirm or deny specific systemic signs (hepatic, renal, dermatologic, or hematologic indicators).',
+        positiveSignals: [
+          'Absence of systemic organ distress signs',
+          'Normal urinary output and clear skin/sclera',
+          'Vital signs stable without persistent pyrexia'
+        ],
+        negativeSignals: [
+          'Jaundice, dark tea-colored urine, or right upper quadrant pain (hepatic)',
+          'Petechiae, purpura, or spontaneous mucosal bleeding (hematologic)',
+          'High fever (>101 F / 38.3 C) with rigors or severe persistent diarrhea'
+        ],
+        followUpHint: 'Have you noticed any fever, changes in urine color, skin yellowing, or abnormal bruising?'
+      }
+    ],
+    asrNormalizationMap: {
+      'adr': 'ADR',
+      'adverse drug reaction': 'Adverse Drug Reaction (ADR)',
+      'otc': 'OTC',
+      'over the counter': 'Over-The-Counter (OTC)',
+      'tylenol': 'Acetaminophen (Tylenol)',
+      'advil': 'Ibuprofen (Advil)',
+      'aleve': 'Naproxen (Aleve)',
+      'ecg': 'ECG',
+      'ekg': 'ECG',
+      'gi': 'Gastrointestinal (GI)',
+      'iv': 'Intravenous (IV)',
+      'sub q': 'Subcutaneous (SubQ)',
+      'bp': 'Blood Pressure',
+      'mg': 'mg'
+    },
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'seed-b2b-03',
+    slug: 'b2b-compliance-buyer',
+    title: 'Enterprise Compliance & Cloud Security Buyer Qualification',
+    domainCategory: 'Customer Qualification',
+    screeningObjective: 'Qualify enterprise inbound buyers across data residency, regulatory certification prerequisites, purchasing committee timeline, and budgetary fit.',
+    agentPersona: {
+      name: 'Marcus (Enterprise Solutions Lead)',
+      tone: 'Consultative, strategic, knowledgeable, and efficient',
+      greeting: 'Welcome. I am Marcus from the Enterprise Architecture & Solutions team. I will quickly benchmark your regulatory compliance profile, security boundaries, and rollout schedule to ensure tailored alignment.'
+    },
+    targetAudienceType: 'Enterprise Buyers',
+    audienceBackgroundDetails: {
+      inclusionRules: [
+        'Organizations with 100+ employees or subject to SOC 2 / ISO / HIPAA / GDPR mandates',
+        'Authorized decision-maker or technical influencer in Security, IT, or Engineering',
+        'Active evaluation or budget window within the current fiscal year'
+      ],
+      exclusionRules: [
+        'Pre-revenue individual hobbyists or consumer users',
+        'Organizations unwilling to execute a Business Associate Agreement (BAA) or DPA where required'
+      ],
+      demographics: 'CISOs, VP of Engineering, Directors of InfoSec, and Compliance Officers',
+      eligibilityConstraints: 'Screening aimed at enterprise tier deployments with dedicated security review cycles.'
+    },
+    gatekeeperQuestions: [
+      {
+        id: 'gk-company-size',
+        question: 'What is the size of your organization in total employees?',
+        type: 'dropdown',
+        options: ['1 - 49 employees', '50 - 249 employees', '250 - 999 employees', '1,000+ employees'],
+        required: true,
+        hardStop: {
+          operator: 'equals',
+          value: '1 - 49 employees',
+          disqualificationReason: 'Our Enterprise Compliance platform is architected for organizations with 50+ seats. For early-stage startups, our self-service developer tier is recommended.'
+        }
+      },
+      {
+        id: 'gk-budget-window',
+        question: 'Do you have an active project initiative or approved budget planned within the next 12 months?',
+        type: 'boolean',
+        required: true,
+        hardStop: {
+          operator: 'equals',
+          value: false,
+          disqualificationReason: 'Enterprise qualification requires an active procurement evaluation within the next 12 calendar months.'
+        }
+      }
+    ],
+    insightCategories: [
+      'Use-Case Fit',
+      'Regulatory Readiness',
+      'Budget & Purchasing Authority',
+      'Implementation Timeline',
+      'Vendor Risk & Security Clearance'
+    ],
+    questions: [
+      {
+        id: 'b2b-q1',
+        category: 'Use-Case Fit',
+        questionText: 'What primary business workload or data ingestion pipeline are you looking to protect, and what is your anticipated data volume or user concurrency?',
+        validationRule: 'Buyer must describe the target application/workload and provide an estimated scale (e.g., user count, queries per second, or data volume).',
+        positiveSignals: [
+          'High-value data processing (financial transactions, customer PII, health telemetry)',
+          'Clear architecture understanding (AWS, Azure, GCP, on-prem)',
+          'Quantified throughput or seat count projections'
+        ],
+        negativeSignals: [
+          'Unclear or speculative use case without tangible business owner',
+          'Disjointed requirements with no engineering involvement',
+          'Mismatched tooling expectations (e.g. looking for simple antivirus)'
+        ],
+        followUpHint: 'Could you give an estimate of the number of users or volume of data this solution will handle?'
+      },
+      {
+        id: 'b2b-q2',
+        category: 'Regulatory Readiness',
+        questionText: 'Which regulatory frameworks—such as SOC 2 Type II, ISO 27001, HIPAA, or FedRAMP—are mandatory prerequisites for your upcoming audit or customer commitments?',
+        validationRule: 'Buyer must name at least one specific regulatory compliance standard or state if they are currently pursuing one.',
+        positiveSignals: [
+          'Mandatory upcoming audit with strict external deadline',
+          'Requires BAA (Business Associate Agreement) or Standard Contractual Clauses (SCCs)',
+          'Clear understanding of shared responsibility model'
+        ],
+        negativeSignals: [
+          'Unaware of organizational compliance obligations',
+          'Conflicting regional residency requirements without technical policy',
+          'No external audit commitments driving urgency'
+        ],
+        followUpHint: 'Are specific standards like SOC 2, HIPAA, GDPR, or ISO 27001 required for your next audit?'
+      },
+      {
+        id: 'b2b-q3',
+        category: 'Budget & Purchasing Authority',
+        questionText: 'Who sits on your purchasing committee, and what capital expenditure or annual software budget range has been earmarked for this initiative?',
+        validationRule: 'Buyer must identify key decision makers (e.g., CISO, CFO, VP Eng) and indicate budget readiness or procurement process.',
+        positiveSignals: [
+          'Dedicated budget allocated or earmarked from existing security surplus',
+          'Clear decision path involving CISO and procurement',
+          'Authority to sign or sponsor direct vendor contracts'
+        ],
+        negativeSignals: [
+          'No budget identified; purely speculative research without sponsor',
+          'Extended 9+ month procurement review without executive sponsor',
+          'Unrealistic pricing expectations ($100/mo expectation for enterprise SLA)'
+        ],
+        followUpHint: 'Who is the executive sponsor on the purchasing committee, and is a budget already allocated?'
+      },
+      {
+        id: 'b2b-q4',
+        category: 'Implementation Timeline',
+        questionText: 'What is your target go-live date, and what is the critical milestone that makes this date non-negotiable?',
+        validationRule: 'Buyer must specify a target timeframe (e.g., Q2, 90 days, end of year) and explain the business driver behind the schedule.',
+        positiveSignals: [
+          'Urgent business trigger (e.g. signed customer deal pending SOC 2, audit date in 90 days)',
+          'Realistic deployment window (60-120 days)',
+          'Dedicated engineering lead assigned to pilot'
+        ],
+        negativeSignals: [
+          'Indefinite timeline ("maybe sometime next year")',
+          'Impossibly tight deadline (go-live in 48 hours for complex enterprise rollout)',
+          'No assigned engineer or project manager'
+        ],
+        followUpHint: 'What month or quarter is your target deployment, and is there an audit or contract driving that deadline?'
+      },
+      {
+        id: 'b2b-q5',
+        category: 'Vendor Risk & Security Clearance',
+        questionText: 'What does your vendor security assessment entail (e.g., custom CAIQ/SIG questionnaire, penetration test review, SSO/SCIM enforcement)?',
+        validationRule: 'Buyer must mention at least one vendor risk requirement (e.g., SSO/SAML, pen test report, SOC 2 report, data residency).',
+        positiveSignals: [
+          'Standardized SIG / CAIQ questionnaire ready for review',
+          'Clear SSO (Okta/Entra ID) and SCIM provisioning requirements',
+          'Predictable InfoSec review SLA (typically 2-3 weeks)'
+        ],
+        negativeSignals: [
+          'Requirement for on-premise source code escrow without justification',
+          'Demands for uncapped liability on standard terms',
+          'Undefined security review process that causes indefinite sales cycle delays'
+        ],
+        followUpHint: 'Do you require a standard SOC 2 report, CAIQ questionnaire, or SSO/SCIM integration for clearance?'
+      }
+    ],
+    asrNormalizationMap: {
+      'soc 2': 'SOC 2 Type II',
+      'soc two': 'SOC 2 Type II',
+      'hipaa': 'HIPAA',
+      'gdpr': 'GDPR',
+      'iso': 'ISO 27001',
+      'iso 27001': 'ISO 27001',
+      'fedramp': 'FedRAMP',
+      'baa': 'BAA',
+      'sso': 'SSO',
+      'saml': 'SAML',
+      'scim': 'SCIM',
+      'okta': 'Okta',
+      'ciso': 'CISO',
+      'poc': 'POC',
+      'sla': 'SLA'
+    },
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  }
+];

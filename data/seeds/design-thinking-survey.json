@@ -1,0 +1,136 @@
+{
+  "campaign": {
+    "campaign_id": "camp_design_thinking_discovery",
+    "slug": "product-design-thinking-survey",
+    "domain_category": "Product Development / Design Thinking Survey",
+    "audience_type": "Product Designers, Power Users & Early Adopters",
+    "title": "AI Product Development & Design Thinking Discovery Survey",
+    "objective": "Uncover user workflow bottlenecks, validate pain point urgency, test proposed feature concepts, and grade customer willingness-to-adopt and willingness-to-pay for our next-generation AI Workspace.",
+    "audience_background": "Early adopter knowledge workers, design leads, and product engineers who spend 15+ hours weekly in collaborative digital documents and analytical tools.",
+    "agent_persona": {
+      "name": "Maya (Design Researcher AI)",
+      "tone": "Empathetic, inquisitive, observant, and user-centric",
+      "greeting": "Hello! I am Maya, your Design Thinking Research facilitator. We are exploring how modern teams collaborate and build products. I will walk you through a brief discovery survey to understand your daily workflows and feature priorities."
+    },
+    "stage_1_gatekeeper": [
+      {
+        "id": "current_role",
+        "label": "Which primary role best describes your daily responsibilities?",
+        "type": "select",
+        "options": ["Product Manager / Owner", "UX / Product Designer", "Software Engineer / Tech Lead", "Founder / Executive", "Other"],
+        "hard_stop": false
+      },
+      {
+        "id": "tool_usage_hours",
+        "label": "Do you spend at least 10 hours per week using digital product management or collaboration platforms?",
+        "type": "boolean",
+        "hard_stop": true,
+        "disqualify_reason": "This discovery survey focuses on active knowledge workers spending 10+ weekly hours in digital collaboration workflows."
+      },
+      {
+        "id": "primary_platforms",
+        "label": "Which platforms does your team currently use? (Select all that apply)",
+        "type": "multi_select",
+        "options": ["Figma / FigJam", "Jira / Confluence", "Notion", "Slack / Teams", "Linear", "Custom Internal Tools"]
+      }
+    ],
+    "insight_criteria": [
+      {
+        "id": "dt_q1_pain_point",
+        "insight_category": "Workflow Friction & Pain Resonance",
+        "question": "Think about the last time your product team transitioned from customer research to technical implementation. Where did the biggest misalignments, delays, or communication breakdowns occur?",
+        "validation_rule": "Participant must describe a specific recent incident or recurring breakdown and cite who was involved (e.g., designers, engineers, customers).",
+        "positive_signals": [
+          "Cites specific hand-off bottlenecks between design specs and engineering tickets",
+          "Identifies loss of customer voice/context during sprint planning",
+          "Strong emotional resonance and frustration with current tool fragmentation"
+        ],
+        "negative_signals": [
+          "Vague response like 'everything is fine' without workflow depth",
+          "Unable to recall any friction points"
+        ],
+        "is_mandatory": true,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Deeply articulates specific handoff friction, tool fragmentation, and quantified time lost.",
+          "partial_credit": "15 pts: Mentions general communication issues without concrete tool or workflow specifics.",
+          "zero_credit": "0 pts: Claims zero issues or gives unhelpful one-word answers."
+        }
+      },
+      {
+        "id": "dt_q2_feature_testing",
+        "insight_category": "Feature Concept Testing & Desirability",
+        "question": "If our platform could automatically synthesize messy customer interview notes into interactive prototypes and Jira/Linear user stories in 60 seconds, how would that alter your weekly sprint cadence?",
+        "validation_rule": "Participant must evaluate the proposed concept, noting whether it saves time, creates skepticism, or replaces existing steps.",
+        "positive_signals": [
+          "Enthusiastic validation of rapid research-to-spec automation",
+          "Mentions saving 4-8 hours weekly per sprint cycle",
+          "Thoughtful questions about hallucination control and editing workflows"
+        ],
+        "negative_signals": [
+          "Dismissive without explanation",
+          "Indifference to prototype acceleration"
+        ],
+        "is_mandatory": true,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Vividly maps the prototype synthesis into their sprint rituals, estimating hours saved.",
+          "partial_credit": "15 pts: Expresses interest but cannot explain how it fits into their current team process.",
+          "zero_credit": "0 pts: No clear reaction or irrelevant response."
+        }
+      },
+      {
+        "id": "dt_q3_adoption_barriers",
+        "insight_category": "Adoption Barriers & Team Dynamics",
+        "question": "What would be the biggest obstacle preventing your team or manager from adopting this tool—such as security/data privacy concerns, switching costs, or learning curve?",
+        "validation_rule": "Participant must identify at least one organizational, security, or cultural adoption barrier.",
+        "positive_signals": [
+          "Identifies specific enterprise InfoSec prerequisites (SOC 2, zero-data-retention)",
+          "Highlights existing tool inertia and executive budget approval cycles",
+          "Proposes champion network or trial approach to overcome barriers"
+        ],
+        "negative_signals": [
+          "Unaware of purchasing or security constraints in their team"
+        ],
+        "is_mandatory": false,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Pinpoints precise purchasing authority, InfoSec gatekeepers, and rollout hurdles.",
+          "partial_credit": "15 pts: Mentions general hesitation without identifying the root blocker.",
+          "zero_credit": "0 pts: Off-topic or skipped."
+        }
+      },
+      {
+        "id": "dt_q4_wtp_economics",
+        "insight_category": "Economic Value & Willingness-to-Pay",
+        "question": "If this solution delivered those time savings reliably, what monthly price range per user would feel like an obvious, high-return investment for your company?",
+        "validation_rule": "Participant must cite an estimated budget range, per-seat amount, or comparison to existing SaaS spend.",
+        "positive_signals": [
+          "Quotes realistic enterprise seat price ($30–$80/seat/month)",
+          "Compares value to Figma/Linear/Notion enterprise tiers",
+          "Willing to participate in a 14-day customer pilot"
+        ],
+        "negative_signals": [
+          "Expects free tier only for enterprise collaborative capability",
+          "Unrealistic budget perception"
+        ],
+        "is_mandatory": true,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Cites specific monthly/annual budget allocation and willingness to pilot.",
+          "partial_credit": "15 pts: Gives rough ballpark without clear conviction.",
+          "zero_credit": "0 pts: Refuses to discuss value or price."
+        }
+      }
+    ],
+    "asr_normalization_map": {
+      "linear": "Linear",
+      "figma": "Figma",
+      "notion": "Notion",
+      "jira": "Jira",
+      "wtp": "Willingness to Pay (WTP)",
+      "soc two": "SOC 2",
+      "nps": "NPS"
+    }
+  }
+}

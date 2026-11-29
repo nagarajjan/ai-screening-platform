@@ -1,0 +1,2602 @@
+{
+  "campaigns": [
+    {
+      "id": "seed-recruitment-01",
+      "slug": "talent-ai-adoption-pm",
+      "title": "Enterprise AI Adoption Program Manager Screening",
+      "domainCategory": "Talent & Recruitment",
+      "screeningObjective": "Evaluate candidate maturity in driving generative AI deployment across regulated business units, change governance, and ROI metrics.",
+      "agentPersona": {
+        "name": "Aria (Talent Lead AI)",
+        "tone": "Professional, inquisitive, objective, and encouraging",
+        "greeting": "Welcome! I am Aria, the AI screening partner for the Enterprise AI Adoption team. Today I will assess your strategic approach to deploying AI, managing stakeholder change, and enforcing governance."
+      },
+      "targetAudienceType": "Job Candidates",
+      "audienceBackgroundDetails": {
+        "inclusionRules": [
+          "Minimum 3+ years managing technology or AI change initiatives",
+          "Valid work authorization in US or Ontario (Canada)",
+          "Demonstrated cross-functional governance experience with legal/compliance"
+        ],
+        "exclusionRules": [
+          "Candidates requiring immediate visa sponsorship not supported",
+          "Pure individual contributors without cross-team delivery ownership"
+        ],
+        "demographics": "Experienced Technical Program Managers, Transformation Leads, or Enterprise AI Consultants",
+        "eligibilityConstraints": "Must be available within 30-45 days and commit to hybrid/flexible hub schedule."
+      },
+      "gatekeeperQuestions": [
+        {
+          "id": "gk-work-auth",
+          "question": "Do you currently hold valid work authorization in the US or Ontario, Canada without requiring sponsorship?",
+          "type": "dropdown",
+          "options": [
+            "Yes, fully authorized (US / Canada)",
+            "No, requires immediate visa sponsorship"
+          ],
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": "No, requires immediate visa sponsorship",
+            "disqualificationReason": "This role currently requires pre-existing work authorization in the designated jurisdictions."
+          }
+        },
+        {
+          "id": "gk-experience-years",
+          "question": "How many years of experience do you possess leading enterprise AI, digital transformation, or large-scale product rollouts?",
+          "type": "numeric",
+          "placeholder": "e.g., 4",
+          "required": true,
+          "hardStop": {
+            "operator": "less_than",
+            "value": 3,
+            "disqualificationReason": "A minimum of 3 years of enterprise transformation/AI rollout leadership is required for this senior screening."
+          }
+        },
+        {
+          "id": "gk-reg-domain",
+          "question": "Have you previously led projects subject to corporate governance, information security, or compliance reviews?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "Experience operating under regulatory, security, or enterprise compliance scrutiny is a mandatory baseline."
+          }
+        }
+      ],
+      "insightCategories": [
+        "Change Management & Governance",
+        "Technical Architecture Understanding",
+        "Executive Stakeholder Alignment",
+        "Value Metrics & ROI Tracking",
+        "Risk & Guardrails Implementation"
+      ],
+      "questions": [
+        {
+          "id": "rec-q1",
+          "category": "Change Management & Governance",
+          "questionText": "Can you describe a specific enterprise AI or digital tool you introduced to a hesitant business unit? What formal change governance or enablement structure did you establish?",
+          "validationRule": "Candidate must cite a concrete tool/project, specific user reluctance issues, and an explicit governance or training mechanism utilized.",
+          "positiveSignals": [
+            "Structured change management methodology (e.g. ADKAR, pilot champions)",
+            "Clear acceptable use policy or AI council involvement",
+            "Metrics-driven adoption milestones"
+          ],
+          "negativeSignals": [
+            "Vague claims without identifying the business unit or tool",
+            "Lack of resistance mitigation strategy",
+            "Over-reliance on top-down executive mandates without bottom-up buy-in"
+          ],
+          "followUpHint": "Could you clarify the specific governance model or change champion network you put in place to handle that hesitation?"
+        },
+        {
+          "id": "rec-q2",
+          "category": "Technical Architecture Understanding",
+          "questionText": "How do you evaluate whether a business workflow is better solved via Retrieval-Augmented Generation (RAG), fine-tuning, or standard API automation?",
+          "validationRule": "Candidate must explain trade-offs between at least two architectural approaches with respect to data freshness, cost, or hallucination risk.",
+          "positiveSignals": [
+            "Mentions data freshness, context window limits, and latency",
+            "Understands latency/cost curve of fine-tuning vs. RAG",
+            "Emphasizes vector database or search index reliability"
+          ],
+          "negativeSignals": [
+            "Confuses fine-tuning with prompt engineering",
+            "Fails to discuss hallucination or data privacy guardrails",
+            "Treats AI as a silver bullet for every workflow"
+          ],
+          "followUpHint": "What specific technical trade-offs (such as latency, cost, or hallucination risk) guided that architectural decision?"
+        },
+        {
+          "id": "rec-q3",
+          "category": "Executive Stakeholder Alignment",
+          "questionText": "When Legal, InfoSec, and Business Heads disagree on AI risk tolerance, how do you facilitate consensus without stalling deployment?",
+          "validationRule": "Candidate must describe a structured mediation or risk-tiering approach with defined decision rights or escalation pathways.",
+          "positiveSignals": [
+            "Risk-tiering matrix (low, medium, high blast radius)",
+            "Clear steering committee or RACI framework",
+            "Pragmatic red-teaming or sandbox staging"
+          ],
+          "negativeSignals": [
+            "Bypassing security or legal teams",
+            "Paralysis from lack of clear decision authority",
+            "Dismissive attitude towards compliance obligations"
+          ],
+          "followUpHint": "Could you share how you structured the decision matrix or RACI to align InfoSec and Business leaders?"
+        },
+        {
+          "id": "rec-q4",
+          "category": "Value Metrics & ROI Tracking",
+          "questionText": "What quantitative KPIs or business outcomes do you track to validate that an AI program is generating tangible financial or productivity return?",
+          "validationRule": "Candidate must articulate at least two distinct quantitative metrics (e.g., hours saved, cycle time reduction, gross margin uplift, error reduction rate).",
+          "positiveSignals": [
+            "Direct financial metrics (cost takeout, revenue enablement)",
+            "Productivity metrics (cycle time compression, ticket deflection rate)",
+            "Measurement of user retention and active workflow completion"
+          ],
+          "negativeSignals": [
+            "Vague metrics like \"satisfaction\" without quantitative rigor",
+            "Measuring vanity metrics only (e.g., number of prompt calls)",
+            "No baseline measurement prior to launch"
+          ],
+          "followUpHint": "What specific baseline and quantitative formulas did you use to measure that return?"
+        },
+        {
+          "id": "rec-q5",
+          "category": "Risk & Guardrails Implementation",
+          "questionText": "Walk me through how you implement guardrails against prompt injection, data leakage, and toxic model outputs in production.",
+          "validationRule": "Candidate must detail specific architectural or operational controls (e.g., input sanitization, PII redaction, output evaluation, human-in-the-loop).",
+          "positiveSignals": [
+            "Layered defense (pre-guardrail filter, model evaluation, post-sanitization)",
+            "Automated PII scrubbing and zero-retention vendor agreements",
+            "Continuous red-teaming and prompt vulnerability audits"
+          ],
+          "negativeSignals": [
+            "Assumes the frontier model provider handles all security natively",
+            "No mention of PII or enterprise data exfiltration prevention",
+            "Absence of human-in-the-loop verification for critical actions"
+          ],
+          "followUpHint": "Can you specify the exact input/output filters or human-in-the-loop controls applied to protect enterprise data?"
+        }
+      ],
+      "asrNormalizationMap": {
+        "rag": "RAG",
+        "retrieval augmented generation": "Retrieval-Augmented Generation (RAG)",
+        "soc 2": "SOC 2",
+        "soc two": "SOC 2",
+        "gen ai": "GenAI",
+        "llm": "LLM",
+        "llms": "LLMs",
+        "roi": "ROI",
+        "kpi": "KPI",
+        "kpis": "KPIs",
+        "pii": "PII",
+        "raci": "RACI",
+        "okr": "OKR",
+        "okrs": "OKRs",
+        "adkar": "ADKAR"
+      },
+      "status": "active",
+      "createdAt": "2026-11-27T10:52:43.757Z",
+      "updatedAt": "2026-11-27T10:52:43.757Z"
+    },
+    {
+      "id": "seed-healthcare-02",
+      "slug": "healthcare-adr-screen",
+      "title": "Post-Therapy Pharmacovigilance & Adverse Drug Reaction Screening",
+      "domainCategory": "Healthcare / ADR Screening",
+      "screeningObjective": "Capture and evaluate post-treatment adverse drug events, grading symptom severity, onset latency, and concomitant medicine interactions.",
+      "agentPersona": {
+        "name": "Dr. Clara (Clinical Safety AI)",
+        "tone": "Empathetic, rigorous, calm, clinically precise, and patient-first",
+        "greeting": "Hello. I am Dr. Clara from the Clinical Safety and Pharmacovigilance monitoring team. Your comfort and safety are our highest priorities. I will guide you through a gentle check-in regarding how you are feeling after your recent treatment."
+      },
+      "targetAudienceType": "Patients / Clinical Subjects",
+      "audienceBackgroundDetails": {
+        "inclusionRules": [
+          "Patient prescribed or receiving therapy within the last 180 days",
+          "Aged 18 years or older (or legally authorized representative present)",
+          "Able to report subjective symptoms and medications"
+        ],
+        "exclusionRules": [
+          "Acute life-threatening emergency requiring immediate emergency response (911)",
+          "Inability to provide medical self-report or consent"
+        ],
+        "demographics": "Adult outpatients receiving targeted biologic, monoclonal antibody, or specialty oncology therapy",
+        "eligibilityConstraints": "Non-emergency screening only. Urgent anaphylaxis or acute distress must immediately dial emergency services."
+      },
+      "gatekeeperQuestions": [
+        {
+          "id": "gk-emergency",
+          "question": "Are you currently experiencing acute life-threatening emergency symptoms such as severe shortness of breath, sudden facial swelling, or chest pain?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": true,
+            "disqualificationReason": "IMMEDIATE SAFETY ALERT: For acute emergency symptoms such as chest pain or breathing distress, please dial 911 or visit the nearest emergency room immediately."
+          }
+        },
+        {
+          "id": "gk-therapy-active",
+          "question": "Did you receive or start the prescribed therapy within the past 6 months?",
+          "type": "dropdown",
+          "options": [
+            "Yes, within the past 6 months",
+            "No, more than 6 months ago",
+            "Never received this therapy"
+          ],
+          "required": true,
+          "hardStop": {
+            "operator": "not_equals",
+            "value": "Yes, within the past 6 months",
+            "disqualificationReason": "This screening protocol is strictly designated for patients who received therapy within the 6-month post-treatment surveillance window."
+          }
+        },
+        {
+          "id": "gk-age",
+          "question": "Are you at least 18 years of age (or completing on behalf of an adult dependent)?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "Participants must be at least 18 years of age to complete this self-guided screening."
+          }
+        }
+      ],
+      "insightCategories": [
+        "Symptom Severity",
+        "Onset Timeline",
+        "Concomitant Medications",
+        "Daily Functioning Impact",
+        "Organ System Involvement"
+      ],
+      "questions": [
+        {
+          "id": "med-q1",
+          "category": "Symptom Severity",
+          "questionText": "What specific physical or neurological symptoms have you noticed since your treatment, and how would you rate their intensity on a mild, moderate, or severe scale?",
+          "validationRule": "Participant must name at least one distinct physical sensation or symptom and state its intensity level.",
+          "positiveSignals": [
+            "Mild, transient discomfort consistent with known benign profile",
+            "Symptoms resolving spontaneously without emergency intervention",
+            "Clear anatomical localization"
+          ],
+          "negativeSignals": [
+            "Severe or escalating intensity (Grade 3/4)",
+            "Rapidly worsening skin eruptions, blistering, or mucosal involvement",
+            "Neurological deficits, syncope, or uncharacteristic confusion"
+          ],
+          "followUpHint": "Could you describe the exact symptom and whether it feels mild, moderate, or severe?"
+        },
+        {
+          "id": "med-q2",
+          "category": "Onset Timeline",
+          "questionText": "When did these symptoms first appear relative to your last dose, and are they constant, intermittent, or getting progressively worse?",
+          "validationRule": "Participant must provide an approximate time frame (e.g., hours, days, weeks) and characterize the temporal pattern (e.g., constant, intermittent, worsening).",
+          "positiveSignals": [
+            "Clear onset timeline within expected pharmacodynamic window",
+            "Intermittent or subsiding frequency",
+            "Predictable pattern following administration"
+          ],
+          "negativeSignals": [
+            "Sudden acute onset within minutes of administration",
+            "Progressively worsening duration without relief",
+            "Delayed secondary flare after initial resolution"
+          ],
+          "followUpHint": "How many days or hours after your dose did the symptoms begin, and is it getting better or worse over time?"
+        },
+        {
+          "id": "med-q3",
+          "category": "Concomitant Medications",
+          "questionText": "Are you currently taking any other prescription drugs, over-the-counter painkillers, herbal supplements, or antibiotics alongside your therapy?",
+          "validationRule": "Participant must explicitly name other products taken, or clearly state that they take zero other medications or supplements.",
+          "positiveSignals": [
+            "Detailed reporting of OTC and prescription drugs with dosages",
+            "Verification of no CYP450 interacting substances or St. John Wort",
+            "High compliance with co-prescribed prophylactic meds"
+          ],
+          "negativeSignals": [
+            "Concurrent use of known hepatotoxic, nephrotoxic, or QT-prolonging agents",
+            "Unreported herbal remedies with high interaction risk",
+            "Omission of prescribed protective medications"
+          ],
+          "followUpHint": "Please name any over-the-counter pills, supplements, or prescriptions you take, or confirm if you take none."
+        },
+        {
+          "id": "med-q4",
+          "category": "Daily Functioning Impact",
+          "questionText": "How has this affected your ability to perform everyday activities such as working, walking, preparing meals, or sleeping?",
+          "validationRule": "Participant must specify whether daily routine, sleep, mobility, or work tasks have been disrupted or remain unaffected.",
+          "positiveSignals": [
+            "Able to maintain independent activities of daily living (ADLs)",
+            "Normal appetite and undisturbed sleep cycle",
+            "Minimal work or mobility interference"
+          ],
+          "negativeSignals": [
+            "Inability to perform basic self-care (bathing, feeding, walking)",
+            "Severe insomnia or debilitating fatigue preventing out-of-bed activity",
+            "Missed work or required caregiver assistance"
+          ],
+          "followUpHint": "Can you mention whether this has interrupted your sleep, ability to walk, or daily work tasks?"
+        },
+        {
+          "id": "med-q5",
+          "category": "Organ System Involvement",
+          "questionText": "Have you observed any systemic signs such as unexplained fever, yellowing of the eyes or skin, dark urine, unusual bruising, or persistent gastrointestinal upset?",
+          "validationRule": "Participant must confirm or deny specific systemic signs (hepatic, renal, dermatologic, or hematologic indicators).",
+          "positiveSignals": [
+            "Absence of systemic organ distress signs",
+            "Normal urinary output and clear skin/sclera",
+            "Vital signs stable without persistent pyrexia"
+          ],
+          "negativeSignals": [
+            "Jaundice, dark tea-colored urine, or right upper quadrant pain (hepatic)",
+            "Petechiae, purpura, or spontaneous mucosal bleeding (hematologic)",
+            "High fever (>101 F / 38.3 C) with rigors or severe persistent diarrhea"
+          ],
+          "followUpHint": "Have you noticed any fever, changes in urine color, skin yellowing, or abnormal bruising?"
+        }
+      ],
+      "asrNormalizationMap": {
+        "adr": "ADR",
+        "adverse drug reaction": "Adverse Drug Reaction (ADR)",
+        "otc": "OTC",
+        "over the counter": "Over-The-Counter (OTC)",
+        "tylenol": "Acetaminophen (Tylenol)",
+        "advil": "Ibuprofen (Advil)",
+        "aleve": "Naproxen (Aleve)",
+        "ecg": "ECG",
+        "ekg": "ECG",
+        "gi": "Gastrointestinal (GI)",
+        "iv": "Intravenous (IV)",
+        "sub q": "Subcutaneous (SubQ)",
+        "bp": "Blood Pressure",
+        "mg": "mg"
+      },
+      "status": "active",
+      "createdAt": "2026-11-27T10:52:43.757Z",
+      "updatedAt": "2026-11-27T10:52:43.757Z"
+    },
+    {
+      "id": "seed-b2b-03",
+      "slug": "b2b-compliance-buyer",
+      "title": "Enterprise Compliance & Cloud Security Buyer Qualification",
+      "domainCategory": "Customer Qualification",
+      "screeningObjective": "Qualify enterprise inbound buyers across data residency, regulatory certification prerequisites, purchasing committee timeline, and budgetary fit.",
+      "agentPersona": {
+        "name": "Marcus (Enterprise Solutions Lead)",
+        "tone": "Consultative, strategic, knowledgeable, and efficient",
+        "greeting": "Welcome. I am Marcus from the Enterprise Architecture & Solutions team. I will quickly benchmark your regulatory compliance profile, security boundaries, and rollout schedule to ensure tailored alignment."
+      },
+      "targetAudienceType": "Enterprise Buyers",
+      "audienceBackgroundDetails": {
+        "inclusionRules": [
+          "Organizations with 100+ employees or subject to SOC 2 / ISO / HIPAA / GDPR mandates",
+          "Authorized decision-maker or technical influencer in Security, IT, or Engineering",
+          "Active evaluation or budget window within the current fiscal year"
+        ],
+        "exclusionRules": [
+          "Pre-revenue individual hobbyists or consumer users",
+          "Organizations unwilling to execute a Business Associate Agreement (BAA) or DPA where required"
+        ],
+        "demographics": "CISOs, VP of Engineering, Directors of InfoSec, and Compliance Officers",
+        "eligibilityConstraints": "Screening aimed at enterprise tier deployments with dedicated security review cycles."
+      },
+      "gatekeeperQuestions": [
+        {
+          "id": "gk-company-size",
+          "question": "What is the size of your organization in total employees?",
+          "type": "dropdown",
+          "options": [
+            "1 - 49 employees",
+            "50 - 249 employees",
+            "250 - 999 employees",
+            "1,000+ employees"
+          ],
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": "1 - 49 employees",
+            "disqualificationReason": "Our Enterprise Compliance platform is architected for organizations with 50+ seats. For early-stage startups, our self-service developer tier is recommended."
+          }
+        },
+        {
+          "id": "gk-budget-window",
+          "question": "Do you have an active project initiative or approved budget planned within the next 12 months?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "Enterprise qualification requires an active procurement evaluation within the next 12 calendar months."
+          }
+        }
+      ],
+      "insightCategories": [
+        "Use-Case Fit",
+        "Regulatory Readiness",
+        "Budget & Purchasing Authority",
+        "Implementation Timeline",
+        "Vendor Risk & Security Clearance"
+      ],
+      "questions": [
+        {
+          "id": "b2b-q1",
+          "category": "Use-Case Fit",
+          "questionText": "What primary business workload or data ingestion pipeline are you looking to protect, and what is your anticipated data volume or user concurrency?",
+          "validationRule": "Buyer must describe the target application/workload and provide an estimated scale (e.g., user count, queries per second, or data volume).",
+          "positiveSignals": [
+            "High-value data processing (financial transactions, customer PII, health telemetry)",
+            "Clear architecture understanding (AWS, Azure, GCP, on-prem)",
+            "Quantified throughput or seat count projections"
+          ],
+          "negativeSignals": [
+            "Unclear or speculative use case without tangible business owner",
+            "Disjointed requirements with no engineering involvement",
+            "Mismatched tooling expectations (e.g. looking for simple antivirus)"
+          ],
+          "followUpHint": "Could you give an estimate of the number of users or volume of data this solution will handle?"
+        },
+        {
+          "id": "b2b-q2",
+          "category": "Regulatory Readiness",
+          "questionText": "Which regulatory frameworks—such as SOC 2 Type II, ISO 27001, HIPAA, or FedRAMP—are mandatory prerequisites for your upcoming audit or customer commitments?",
+          "validationRule": "Buyer must name at least one specific regulatory compliance standard or state if they are currently pursuing one.",
+          "positiveSignals": [
+            "Mandatory upcoming audit with strict external deadline",
+            "Requires BAA (Business Associate Agreement) or Standard Contractual Clauses (SCCs)",
+            "Clear understanding of shared responsibility model"
+          ],
+          "negativeSignals": [
+            "Unaware of organizational compliance obligations",
+            "Conflicting regional residency requirements without technical policy",
+            "No external audit commitments driving urgency"
+          ],
+          "followUpHint": "Are specific standards like SOC 2, HIPAA, GDPR, or ISO 27001 required for your next audit?"
+        },
+        {
+          "id": "b2b-q3",
+          "category": "Budget & Purchasing Authority",
+          "questionText": "Who sits on your purchasing committee, and what capital expenditure or annual software budget range has been earmarked for this initiative?",
+          "validationRule": "Buyer must identify key decision makers (e.g., CISO, CFO, VP Eng) and indicate budget readiness or procurement process.",
+          "positiveSignals": [
+            "Dedicated budget allocated or earmarked from existing security surplus",
+            "Clear decision path involving CISO and procurement",
+            "Authority to sign or sponsor direct vendor contracts"
+          ],
+          "negativeSignals": [
+            "No budget identified; purely speculative research without sponsor",
+            "Extended 9+ month procurement review without executive sponsor",
+            "Unrealistic pricing expectations ($100/mo expectation for enterprise SLA)"
+          ],
+          "followUpHint": "Who is the executive sponsor on the purchasing committee, and is a budget already allocated?"
+        },
+        {
+          "id": "b2b-q4",
+          "category": "Implementation Timeline",
+          "questionText": "What is your target go-live date, and what is the critical milestone that makes this date non-negotiable?",
+          "validationRule": "Buyer must specify a target timeframe (e.g., Q2, 90 days, end of year) and explain the business driver behind the schedule.",
+          "positiveSignals": [
+            "Urgent business trigger (e.g. signed customer deal pending SOC 2, audit date in 90 days)",
+            "Realistic deployment window (60-120 days)",
+            "Dedicated engineering lead assigned to pilot"
+          ],
+          "negativeSignals": [
+            "Indefinite timeline (\"maybe sometime next year\")",
+            "Impossibly tight deadline (go-live in 48 hours for complex enterprise rollout)",
+            "No assigned engineer or project manager"
+          ],
+          "followUpHint": "What month or quarter is your target deployment, and is there an audit or contract driving that deadline?"
+        },
+        {
+          "id": "b2b-q5",
+          "category": "Vendor Risk & Security Clearance",
+          "questionText": "What does your vendor security assessment entail (e.g., custom CAIQ/SIG questionnaire, penetration test review, SSO/SCIM enforcement)?",
+          "validationRule": "Buyer must mention at least one vendor risk requirement (e.g., SSO/SAML, pen test report, SOC 2 report, data residency).",
+          "positiveSignals": [
+            "Standardized SIG / CAIQ questionnaire ready for review",
+            "Clear SSO (Okta/Entra ID) and SCIM provisioning requirements",
+            "Predictable InfoSec review SLA (typically 2-3 weeks)"
+          ],
+          "negativeSignals": [
+            "Requirement for on-premise source code escrow without justification",
+            "Demands for uncapped liability on standard terms",
+            "Undefined security review process that causes indefinite sales cycle delays"
+          ],
+          "followUpHint": "Do you require a standard SOC 2 report, CAIQ questionnaire, or SSO/SCIM integration for clearance?"
+        }
+      ],
+      "asrNormalizationMap": {
+        "soc 2": "SOC 2 Type II",
+        "soc two": "SOC 2 Type II",
+        "hipaa": "HIPAA",
+        "gdpr": "GDPR",
+        "iso": "ISO 27001",
+        "iso 27001": "ISO 27001",
+        "fedramp": "FedRAMP",
+        "baa": "BAA",
+        "sso": "SSO",
+        "saml": "SAML",
+        "scim": "SCIM",
+        "okta": "Okta",
+        "ciso": "CISO",
+        "poc": "POC",
+        "sla": "SLA"
+      },
+      "status": "active",
+      "createdAt": "2026-11-27T10:52:43.757Z",
+      "updatedAt": "2026-11-27T10:52:43.757Z"
+    },
+    {
+      "id": "camp_ai_adoption_leader",
+      "slug": "ai-adoption-leader-2026",
+      "title": "Enterprise AI Adoption Leader Screening",
+      "domainCategory": "Executive & Leadership Talent Screening",
+      "screeningObjective": "Identify a senior AI Adoption Leader capable of driving enterprise-wide AI transformation, aligning C-suite strategy with frontline workflows, establishing responsible AI governance, and delivering measurable business ROI.",
+      "agentPersona": {
+        "name": "Jamie",
+        "tone": "Executive, consultative, concise, and perceptive",
+        "greeting": "Hello! I'm Jamie, your AI screening facilitator. First, we'll confirm a few quick eligibility details, followed by a brief conversation about how you lead enterprise AI adoption and transformation."
+      },
+      "targetAudienceType": "Enterprise AI Adoption Leader Candidates",
+      "audienceBackgroundDetails": {
+        "inclusionRules": [],
+        "exclusionRules": [],
+        "demographics": "Target audience consists of senior program/transformation leaders (8+ years experience) who have led cross-functional AI rollouts across Engineering, Legal/InfoSec, Operations, and Business Units in regulated or high-scale environments.",
+        "eligibilityConstraints": ""
+      },
+      "gatekeeperQuestions": [
+        {
+          "id": "region_eligibility",
+          "question": "Which region are you based in?",
+          "type": "dropdown",
+          "options": [
+            "Singapore / APAC",
+            "United States",
+            "Ontario, Canada",
+            "EMEA",
+            "Other"
+          ],
+          "required": true
+        },
+        {
+          "id": "leadership_tenure",
+          "question": "Do you have 5+ years of experience leading cross-functional technology or AI adoption programs?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "This leadership role requires at least 5 years of cross-functional transformation experience."
+          }
+        },
+        {
+          "id": "work_mode",
+          "question": "Preferred Engagement & Work Model",
+          "type": "multi_select",
+          "options": [
+            "Full-Time / Direct",
+            "Advisory / Fractional",
+            "Hybrid",
+            "Onsite",
+            "Remote"
+          ],
+          "required": true
+        },
+        {
+          "id": "comp_expectation",
+          "question": "Target Annual Compensation (Numeric)",
+          "type": "numeric",
+          "placeholder": "e.g. 180000",
+          "required": true
+        }
+      ],
+      "insightCategories": [
+        "Enterprise Vision & Change Leadership",
+        "Pilot-to-Production Execution & ROI",
+        "Governance, Risk & Speed Balance",
+        "AI Quality, Evaluation & Operating Model"
+      ],
+      "questions": [
+        {
+          "id": "q1_vision_alignment",
+          "category": "Enterprise Vision & Change Leadership",
+          "questionText": "What draws you to this AI Adoption Leader role, and how do you bridge the gap between technical AI capabilities and everyday business adoption?",
+          "validationRule": "Must explain how they align executive sponsorship, frontline change management, and practical workflow integration.",
+          "positiveSignals": [
+            "Cross-functional alignment across Engineering, Legal, Ops, and Business",
+            "Focus on workflow integration and human adoption over pure tech demos",
+            "Experience in complex or regulated domains"
+          ],
+          "negativeSignals": [
+            "Focuses strictly on model building without organizational change strategy",
+            "Lacks executive or frontline stakeholder influence"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "q2_scale_execution",
+          "category": "Pilot-to-Production Execution & ROI",
+          "questionText": "Walk me through a flagship AI initiative you led from early experimentation to enterprise production in the last 12–24 months. How did you overcome user resistance and prove ROI?",
+          "validationRule": "Must include personal leadership actions, user trust/enablement tactics, and quantified baseline vs. post-launch impact.",
+          "positiveSignals": [
+            "Hands-on user feedback loops and prompt/workflow enablement",
+            "Clear baseline vs. post-launch KPI tracking",
+            "Quantifiable efficiency, revenue, or risk-reduction metrics"
+          ],
+          "negativeSignals": [
+            "Stalled at proof-of-concept stage",
+            "No measurable business outcomes cited"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "q3_governance_velocity",
+          "category": "Governance, Risk & Speed Balance",
+          "questionText": "How have you structured AI governance and risk frameworks so teams can experiment rapidly while remaining compliant with InfoSec, legal, and regulatory standards?",
+          "validationRule": "Must specify concrete operational guardrails such as parallel compliance reviews, approved enterprise APIs, or Human-in-the-Loop controls.",
+          "positiveSignals": [
+            "Parallel InfoSec/Legal governance rather than end-of-cycle bottlenecks",
+            "Phased Human-in-the-Loop (HITL) rollout strategy",
+            "Role-based access controls and enterprise API guardrails"
+          ],
+          "negativeSignals": [
+            "Bypasses compliance/security processes",
+            "Uncontrolled 100% automation on day one"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "q4_eval_operating_model",
+          "category": "AI Quality, Evaluation & Operating Model",
+          "questionText": "How do you institutionalize AI quality practices—such as SME evaluation datasets, hallucination thresholds, and post-launch observability—across business and engineering teams?",
+          "validationRule": "Must describe collaboration between frontline SMEs and engineering around golden datasets, go/no-go thresholds, or ongoing monitoring.",
+          "positiveSignals": [
+            "SME-curated golden datasets including edge cases",
+            "Dual-track technical + blind human UAT scoring",
+            "Strict go/no-go thresholds for accuracy, latency, and hallucination limits"
+          ],
+          "negativeSignals": [
+            "No structured UAT or regression tracking",
+            "Treats AI rollout like traditional deterministic software"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "followUpHint": "Could you share specific details and outcomes?"
+        }
+      ],
+      "asrNormalizationMap": {
+        "UTI": "UAT (User Acceptance Testing)",
+        "MACH cases": "edge cases",
+        "hollow switch retention": "hallucination rate",
+        "matrices": "metrics",
+        "ignored the info security": "engaged InfoSec"
+      },
+      "status": "active",
+      "createdAt": "2026-11-27T14:05:43.461Z",
+      "updatedAt": "2026-11-27T14:05:43.461Z"
+    },
+    {
+      "id": "camp_clinical_adr_001",
+      "slug": "adr-post-treatment-2026",
+      "title": "Adverse Drug Reaction (ADR) Post-Treatment Screening",
+      "domainCategory": "Healthcare / Pharmacovigilance",
+      "screeningObjective": "Screen patients following medication initiation or dose changes to identify potential Adverse Drug Reactions (ADRs), assess symptom onset and severity, flag urgent safety red flags, and generate a structured pharmacovigilance intake report.",
+      "agentPersona": {
+        "name": "Jamie",
+        "tone": "Calm, empathetic, clear, and safety-conscious",
+        "greeting": "Hello! I'm Jamie, a clinical screening assistant. I'll ask a few quick eligibility questions first, then walk through what you've been experiencing since starting or adjusting your medication."
+      },
+      "targetAudienceType": "Post-Treatment Patients",
+      "audienceBackgroundDetails": {
+        "inclusionRules": [],
+        "exclusionRules": [],
+        "demographics": "Target audience consists of adult patients who recently started a prescribed therapy or adjusted dosage within the past 14 days and are reporting new or changing physical or psychological symptoms.",
+        "eligibilityConstraints": ""
+      },
+      "gatekeeperQuestions": [
+        {
+          "id": "adult_consent",
+          "question": "Are you 18 years of age or older and consenting to share symptom details for safety review?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "This automated screening flow is configured for adult participants (18+) with active consent."
+          }
+        },
+        {
+          "id": "recent_medication_change",
+          "question": "Have you started a new medication or changed your dose within the last 30 days?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "This screening specifically covers recent medication initiation or dosage adjustments within 30 days."
+          }
+        },
+        {
+          "id": "reporting_mode",
+          "question": "Preferred Screening Mode",
+          "type": "dropdown",
+          "options": [
+            "Voice",
+            "Text"
+          ],
+          "required": true
+        }
+      ],
+      "insightCategories": [
+        "Symptom Presentation & Severity",
+        "Temporal Onset & Causality",
+        "Concomitant Medications & Patient Actions"
+      ],
+      "questions": [
+        {
+          "id": "q1_primary_symptom",
+          "category": "Symptom Presentation & Severity",
+          "questionText": "What symptoms are you experiencing right now, and how severe are they on a scale of mild, moderate, or severe?",
+          "validationRule": "Must identify at least one specific symptom AND indicate severity level or daily functional impact.",
+          "positiveSignals": [
+            "Mild or resolving symptoms with minimal impact on daily activities",
+            "Clear description of symptom pattern"
+          ],
+          "negativeSignals": [
+            "Severe or rapidly worsening symptoms",
+            "Red-flag signs such as breathing difficulty, chest pain, severe rash/swelling, or fainting"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "q2_onset_timeline",
+          "category": "Temporal Onset & Causality",
+          "questionText": "When did these symptoms first start relative to taking your medication or dose change, and have they changed since onset?",
+          "validationRule": "Must provide a time reference (hours/days after dose or date) AND describe progression (improving, worsening, or fluctuating).",
+          "positiveSignals": [
+            "Symptoms improving or stabilizing over time",
+            "Clear timeline relative to medication schedule"
+          ],
+          "negativeSignals": [
+            "Close temporal onset after dose increase/new drug with worsening trajectory",
+            "Unclear or conflicting timeline requiring clinician clarification"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "q3_meds_and_actions",
+          "category": "Concomitant Medications & Patient Actions",
+          "questionText": "Are you taking any other prescription drugs, over-the-counter medicines, or supplements, and have you skipped or changed any doses on your own?",
+          "validationRule": "Must state whether other medications/supplements are used AND clarify if any dose changes or missed doses occurred.",
+          "positiveSignals": [
+            "Accurate medication list provided and no unapproved dose changes",
+            "Following care instructions while awaiting review"
+          ],
+          "negativeSignals": [
+            "Self-discontinued or double-dosed medication without guidance",
+            "Potential drug-drug interaction or unreported supplement use"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "followUpHint": "Could you share specific details and outcomes?"
+        }
+      ],
+      "asrNormalizationMap": {
+        "nausea and vomiting": "nausea and vomiting",
+        "short of breath": "dyspnea / shortness of breath",
+        "hives or rash": "cutaneous rash / urticaria",
+        "mg": "milligrams"
+      },
+      "status": "active",
+      "createdAt": "2026-11-27T14:05:43.461Z",
+      "updatedAt": "2026-11-27T14:05:43.461Z"
+    },
+    {
+      "id": "camp_design_thinking_discovery",
+      "slug": "product-design-thinking-survey",
+      "title": "AI Product Development & Design Thinking Discovery Survey",
+      "domainCategory": "Product Development / Design Thinking Survey",
+      "screeningObjective": "Uncover user workflow bottlenecks, validate pain point urgency, test proposed feature concepts, and grade customer willingness-to-adopt and willingness-to-pay for our next-generation AI Workspace.",
+      "agentPersona": {
+        "name": "Maya (Design Researcher AI)",
+        "tone": "Empathetic, inquisitive, observant, and user-centric",
+        "greeting": "Hello! I am Maya, your Design Thinking Research facilitator. We are exploring how modern teams collaborate and build products. I will walk you through a brief discovery survey to understand your daily workflows and feature priorities."
+      },
+      "targetAudienceType": "Product Designers, Power Users & Early Adopters",
+      "audienceBackgroundDetails": {
+        "inclusionRules": [],
+        "exclusionRules": [],
+        "demographics": "Early adopter knowledge workers, design leads, and product engineers who spend 15+ hours weekly in collaborative digital documents and analytical tools.",
+        "eligibilityConstraints": ""
+      },
+      "gatekeeperQuestions": [
+        {
+          "id": "current_role",
+          "question": "Which primary role best describes your daily responsibilities?",
+          "type": "dropdown",
+          "options": [
+            "Product Manager / Owner",
+            "UX / Product Designer",
+            "Software Engineer / Tech Lead",
+            "Founder / Executive",
+            "Other"
+          ],
+          "required": true
+        },
+        {
+          "id": "tool_usage_hours",
+          "question": "Do you spend at least 10 hours per week using digital product management or collaboration platforms?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "This discovery survey focuses on active knowledge workers spending 10+ weekly hours in digital collaboration workflows."
+          }
+        },
+        {
+          "id": "primary_platforms",
+          "question": "Which platforms does your team currently use? (Select all that apply)",
+          "type": "multi_select",
+          "options": [
+            "Figma / FigJam",
+            "Jira / Confluence",
+            "Notion",
+            "Slack / Teams",
+            "Linear",
+            "Custom Internal Tools"
+          ],
+          "required": true
+        }
+      ],
+      "insightCategories": [
+        "Workflow Friction & Pain Resonance",
+        "Feature Concept Testing & Desirability",
+        "Adoption Barriers & Team Dynamics",
+        "Economic Value & Willingness-to-Pay"
+      ],
+      "questions": [
+        {
+          "id": "dt_q1_pain_point",
+          "category": "Workflow Friction & Pain Resonance",
+          "questionText": "Think about the last time your product team transitioned from customer research to technical implementation. Where did the biggest misalignments, delays, or communication breakdowns occur?",
+          "validationRule": "Participant must describe a specific recent incident or recurring breakdown and cite who was involved (e.g., designers, engineers, customers).",
+          "positiveSignals": [
+            "Cites specific hand-off bottlenecks between design specs and engineering tickets",
+            "Identifies loss of customer voice/context during sprint planning",
+            "Strong emotional resonance and frustration with current tool fragmentation"
+          ],
+          "negativeSignals": [
+            "Vague response like 'everything is fine' without workflow depth",
+            "Unable to recall any friction points"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Deeply articulates specific handoff friction, tool fragmentation, and quantified time lost.",
+            "partial_credit": "15 pts: Mentions general communication issues without concrete tool or workflow specifics.",
+            "zero_credit": "0 pts: Claims zero issues or gives unhelpful one-word answers."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "dt_q2_feature_testing",
+          "category": "Feature Concept Testing & Desirability",
+          "questionText": "If our platform could automatically synthesize messy customer interview notes into interactive prototypes and Jira/Linear user stories in 60 seconds, how would that alter your weekly sprint cadence?",
+          "validationRule": "Participant must evaluate the proposed concept, noting whether it saves time, creates skepticism, or replaces existing steps.",
+          "positiveSignals": [
+            "Enthusiastic validation of rapid research-to-spec automation",
+            "Mentions saving 4-8 hours weekly per sprint cycle",
+            "Thoughtful questions about hallucination control and editing workflows"
+          ],
+          "negativeSignals": [
+            "Dismissive without explanation",
+            "Indifference to prototype acceleration"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Vividly maps the prototype synthesis into their sprint rituals, estimating hours saved.",
+            "partial_credit": "15 pts: Expresses interest but cannot explain how it fits into their current team process.",
+            "zero_credit": "0 pts: No clear reaction or irrelevant response."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "dt_q3_adoption_barriers",
+          "category": "Adoption Barriers & Team Dynamics",
+          "questionText": "What would be the biggest obstacle preventing your team or manager from adopting this tool—such as security/data privacy concerns, switching costs, or learning curve?",
+          "validationRule": "Participant must identify at least one organizational, security, or cultural adoption barrier.",
+          "positiveSignals": [
+            "Identifies specific enterprise InfoSec prerequisites (SOC 2, zero-data-retention)",
+            "Highlights existing tool inertia and executive budget approval cycles",
+            "Proposes champion network or trial approach to overcome barriers"
+          ],
+          "negativeSignals": [
+            "Unaware of purchasing or security constraints in their team"
+          ],
+          "isMandatory": false,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Pinpoints precise purchasing authority, InfoSec gatekeepers, and rollout hurdles.",
+            "partial_credit": "15 pts: Mentions general hesitation without identifying the root blocker.",
+            "zero_credit": "0 pts: Off-topic or skipped."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "dt_q4_wtp_economics",
+          "category": "Economic Value & Willingness-to-Pay",
+          "questionText": "If this solution delivered those time savings reliably, what monthly price range per user would feel like an obvious, high-return investment for your company?",
+          "validationRule": "Participant must cite an estimated budget range, per-seat amount, or comparison to existing SaaS spend.",
+          "positiveSignals": [
+            "Quotes realistic enterprise seat price ($30–$80/seat/month)",
+            "Compares value to Figma/Linear/Notion enterprise tiers",
+            "Willing to participate in a 14-day customer pilot"
+          ],
+          "negativeSignals": [
+            "Expects free tier only for enterprise collaborative capability",
+            "Unrealistic budget perception"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Cites specific monthly/annual budget allocation and willingness to pilot.",
+            "partial_credit": "15 pts: Gives rough ballpark without clear conviction.",
+            "zero_credit": "0 pts: Refuses to discuss value or price."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        }
+      ],
+      "asrNormalizationMap": {
+        "linear": "Linear",
+        "figma": "Figma",
+        "notion": "Notion",
+        "jira": "Jira",
+        "wtp": "Willingness to Pay (WTP)",
+        "soc two": "SOC 2",
+        "nps": "NPS"
+      },
+      "status": "active",
+      "createdAt": "2026-11-27T14:05:43.462Z",
+      "updatedAt": "2026-11-27T14:05:43.462Z"
+    },
+    {
+      "id": "camp_b2b_customer_feedback",
+      "slug": "enterprise-customer-survey",
+      "title": "B2B SaaS Customer Satisfaction, NPS & Product Feedback Survey",
+      "domainCategory": "Customer Discovery & Product Feedback",
+      "screeningObjective": "Assess customer satisfaction, evaluate net promoter score (NPS), measure feature adoption depth, identify expansion opportunities, and uncover churn risk signals across active enterprise accounts.",
+      "agentPersona": {
+        "name": "Jordan (Customer Experience AI)",
+        "tone": "Consultative, respectful, appreciative, and solution-oriented",
+        "greeting": "Welcome! I am Jordan from the Customer Success and Product Experience team. Thank you for being a valued enterprise customer. I will conduct a short 4-minute diagnostic survey to review your team's experience and feature priorities."
+      },
+      "targetAudienceType": "Enterprise SaaS Customers & Buyers",
+      "audienceBackgroundDetails": {
+        "inclusionRules": [],
+        "exclusionRules": [],
+        "demographics": "Authorized account owners, IT administrators, and daily champions at active enterprise organizations with 10+ licensed seats.",
+        "eligibilityConstraints": ""
+      },
+      "gatekeeperQuestions": [
+        {
+          "id": "tenure_months",
+          "question": "How long has your organization been using our platform?",
+          "type": "dropdown",
+          "options": [
+            "Less than 30 days",
+            "1 - 6 months",
+            "6 - 12 months",
+            "1+ years"
+          ],
+          "required": true
+        },
+        {
+          "id": "active_user_status",
+          "question": "Are you or your team actively deploying or using the platform?",
+          "type": "boolean",
+          "required": true,
+          "hardStop": {
+            "operator": "equals",
+            "value": false,
+            "disqualificationReason": "This survey is designated for organizations actively using the platform."
+          }
+        },
+        {
+          "id": "licensed_seats",
+          "question": "Approximate number of active team seats deployed",
+          "type": "numeric",
+          "placeholder": "e.g. 25",
+          "required": true
+        }
+      ],
+      "insightCategories": [
+        "Overall Value & Net Promoter Score (NPS)",
+        "Feature Utilization & Workflow Impact",
+        "Support Quality & ROI Realization",
+        "Renewal Outlook & Account Expansion"
+      ],
+      "questions": [
+        {
+          "id": "cs_q1_satisfaction",
+          "category": "Overall Value & Net Promoter Score (NPS)",
+          "questionText": "On a scale of 0 to 10, how likely are you to recommend our platform to a peer in your industry, and what is the primary reason behind your score?",
+          "validationRule": "Participant must state a numerical score (0-10) and provide at least one concrete justification.",
+          "positiveSignals": [
+            "Promoter score (9 or 10) citing massive time savings or reliability",
+            "Mentions platform has become indispensable to team operations"
+          ],
+          "negativeSignals": [
+            "Detractor score (0-6) citing stability issues, missing integrations, or poor onboarding",
+            "Severe dissatisfaction with customer support response times"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Gives 9-10 rating with deep explanation of high-leverage ROI.",
+            "partial_credit": "15 pts: Gives 7-8 rating with constructive feedback on areas for improvement.",
+            "zero_credit": "5-10 pts: Gives detractor rating (0-6) with critical friction points to resolve."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "cs_q2_feature_depth",
+          "category": "Feature Utilization & Workflow Impact",
+          "questionText": "Which specific capabilities or integrations deliver the highest daily value to your team, and which feature has fallen short of your expectations?",
+          "validationRule": "Must name at least one high-value feature AND one area of improvement or missing capability.",
+          "positiveSignals": [
+            "High usage of advanced workflows and API webhooks",
+            "Constructive product requests rather than frustration",
+            "Integration with core enterprise tools"
+          ],
+          "negativeSignals": [
+            "Under-utilizing platform features due to confusing UI",
+            "Critical features failing or requiring manual workarounds"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Clearly details top feature value and articulates high-value feature enhancement request.",
+            "partial_credit": "15 pts: Mentions top feature but gives vague feedback on shortcomings.",
+            "zero_credit": "0 pts: Off-topic or skipped."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "cs_q3_support_roi",
+          "category": "Support Quality & ROI Realization",
+          "questionText": "How satisfied are you with customer support responsiveness and technical onboarding, and has the platform delivered the business ROI promised during sales?",
+          "validationRule": "Must evaluate customer support responsiveness AND state whether business ROI has been realized.",
+          "positiveSignals": [
+            "Praise for dedicated customer success manager and rapid ticket resolution",
+            "Confirmed ROI through measurable productivity boost"
+          ],
+          "negativeSignals": [
+            "Frustration with slow support tickets or unresolved technical bugs",
+            "Unclear ROI after months of licensing"
+          ],
+          "isMandatory": false,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Strong satisfaction with support SLA and quantifiable ROI validated.",
+            "partial_credit": "15 pts: Moderate satisfaction with minor support delays.",
+            "zero_credit": "0 pts: Severe support dissatisfaction or negative ROI."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        },
+        {
+          "id": "cs_q4_renewal_expansion",
+          "category": "Renewal Outlook & Account Expansion",
+          "questionText": "Looking ahead to your upcoming renewal, do you anticipate maintaining, expanding, or decreasing your team's license seats?",
+          "validationRule": "Must indicate future renewal intent (expand, renew as is, or downsize/churn risk).",
+          "positiveSignals": [
+            "Planning to expand seat count by 20% or add additional departments",
+            "Interest in enterprise add-ons or advanced analytics tier"
+          ],
+          "negativeSignals": [
+            "At risk of non-renewal or considering competitor migration",
+            "Budget freeze forcing seat reduction"
+          ],
+          "isMandatory": true,
+          "maxPoints": 25,
+          "scoringRubric": {
+            "full_credit": "25 pts: Explicit commitment to expand license count or add departments.",
+            "partial_credit": "18 pts: Stable renewal commitment at current seat tier.",
+            "zero_credit": "0 pts: Imminent churn risk or non-renewal threat."
+          },
+          "followUpHint": "Could you share specific details and outcomes?"
+        }
+      ],
+      "asrNormalizationMap": {
+        "nps": "NPS (Net Promoter Score)",
+        "csat": "CSAT (Customer Satisfaction)",
+        "sla": "SLA (Service Level Agreement)",
+        "roi": "ROI",
+        "csm": "CSM (Customer Success Manager)",
+        "sso": "SSO",
+        "api": "API"
+      },
+      "status": "active",
+      "createdAt": "2026-11-27T14:05:43.462Z",
+      "updatedAt": "2026-11-27T14:05:43.462Z"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "sess_voice_test_1795793025331",
+      "campaignSlug": "product-design-thinking-survey",
+      "participantName": "Taylor Candidate",
+      "participantEmail": "",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {},
+      "createdAt": "2026-11-27T15:23:45.564Z",
+      "completedAt": "2026-11-27T15:23:45.564Z"
+    },
+    {
+      "id": "INTV-445113",
+      "campaignSlug": "ai-adoption-leader-2026",
+      "participantName": "Participant",
+      "participantEmail": "",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {},
+      "createdAt": "2026-11-27T16:04:05.232Z",
+      "completedAt": "2026-11-27T16:04:05.232Z"
+    },
+    {
+      "id": "INTV-131422",
+      "campaignSlug": "healthcare-adr-screen",
+      "participantName": "Participant",
+      "participantEmail": "",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {},
+      "createdAt": "2026-11-27T16:32:11.530Z",
+      "completedAt": "2026-11-27T16:32:11.530Z"
+    },
+    {
+      "id": "INTV-676085",
+      "campaignSlug": "healthcare-adr-screen",
+      "participantName": "Participant",
+      "participantEmail": "",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {},
+      "createdAt": "2026-11-27T16:41:16.207Z",
+      "completedAt": "2026-11-27T16:41:16.207Z"
+    },
+    {
+      "id": "INTV-623010",
+      "campaignSlug": "b2b-compliance-buyer",
+      "participantName": "Participant",
+      "participantEmail": "",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {},
+      "createdAt": "2026-11-29T16:10:23.141Z",
+      "completedAt": "2026-11-29T16:10:23.141Z"
+    },
+    {
+      "id": "sess-recruitment-sample-01",
+      "campaignSlug": "talent-ai-adoption-pm",
+      "participantName": "Elena Rostova",
+      "participantEmail": "elena.rostova@techinnovate.io",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {
+        "gk-work-auth": "Yes, fully authorized (US / Canada)",
+        "gk-experience-years": 5,
+        "gk-reg-domain": true
+      },
+      "currentQuestionIndex": 5,
+      "createdAt": "2026-11-27T06:52:43.758Z",
+      "completedAt": "2026-11-27T07:04:43.758Z"
+    },
+    {
+      "id": "sess-healthcare-sample-02",
+      "campaignSlug": "healthcare-adr-screen",
+      "participantName": "Marcus Bennett",
+      "participantEmail": "mbennett.recovery@healthmail.net",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {
+        "gk-emergency": false,
+        "gk-therapy-active": "Yes, within the past 6 months",
+        "gk-age": true
+      },
+      "currentQuestionIndex": 5,
+      "createdAt": "2026-11-27T08:52:43.758Z",
+      "completedAt": "2026-11-27T09:04:43.758Z"
+    },
+    {
+      "id": "sess-b2b-sample-03",
+      "campaignSlug": "b2b-compliance-buyer",
+      "participantName": "Devon Vance (VP InfoSec, Apex Cloud)",
+      "participantEmail": "devon.vance@apexcloud.com",
+      "modality": "text",
+      "status": "COMPLETED",
+      "stage1Answers": {
+        "gk-company-size": "250 - 999 employees",
+        "gk-budget-window": true
+      },
+      "currentQuestionIndex": 5,
+      "createdAt": "2026-11-27T09:52:43.758Z",
+      "completedAt": "2026-11-27T10:04:43.758Z"
+    },
+    {
+      "id": "sample-leader-001",
+      "campaignSlug": "ai-adoption-leader-2026",
+      "participantName": "Nagarajan",
+      "participantEmail": "nagarajan.lead@example.com",
+      "modality": "voice",
+      "status": "COMPLETED",
+      "stage1Answers": {
+        "region_eligibility": "Singapore / APAC",
+        "leadership_tenure": true,
+        "work_mode": [
+          "Full-Time / Direct",
+          "Hybrid"
+        ],
+        "comp_expectation": 185000
+      },
+      "currentQuestionIndex": 4,
+      "createdAt": "2026-11-27T09:05:43.461Z",
+      "completedAt": "2026-11-27T09:17:43.461Z"
+    }
+  ],
+  "transcriptTurns": [
+    {
+      "id": "turn-rec-1",
+      "sessionId": "sess-recruitment-sample-01",
+      "questionId": "rec-q1",
+      "questionIndex": 0,
+      "questionText": "Can you describe a specific enterprise AI or digital tool you introduced to a hesitant business unit? What formal change governance or enablement structure did you establish?",
+      "category": "Change Management & Governance",
+      "rawParticipantInput": "At FinCorp we rolled out a customer gen ai copilot to 450 loan underwriters. There was anxiety over hallucination, so I built an AI council and used the adkar framework with weekly prompt coaching champions.",
+      "normalizedParticipantInput": "At FinCorp we rolled out a customer GenAI copilot to 450 loan underwriters. There was anxiety over hallucination, so I built an AI council and used the ADKAR framework with weekly prompt coaching champions.",
+      "isNormalized": true,
+      "aiDigestedSummary": "Led GenAI copilot rollout to 450 loan underwriters using ADKAR methodology and an executive AI council.",
+      "aiResponseText": "Understood. That is a solid example of combining bottom-up champion training with top-down AI council oversight.",
+      "isValid": true,
+      "retryCount": 0,
+      "sentimentFlag": "POSITIVE",
+      "extractedEntities": {
+        "tool": "GenAI copilot",
+        "cohortSize": "450 underwriters",
+        "framework": "ADKAR"
+      },
+      "matchedSignals": {
+        "positive": [
+          "Structured change management methodology (ADKAR)",
+          "Clear acceptable use policy or AI council involvement"
+        ],
+        "negative": []
+      },
+      "timestamp": "2026-11-27T06:58:43.758Z"
+    },
+    {
+      "id": "turn-rec-2",
+      "sessionId": "sess-recruitment-sample-01",
+      "questionId": "rec-q2",
+      "questionIndex": 1,
+      "questionText": "How do you evaluate whether a business workflow is better solved via Retrieval-Augmented Generation (RAG), fine-tuning, or standard API automation?",
+      "category": "Technical Architecture Understanding",
+      "rawParticipantInput": "I evaluate data freshness and latency. If the team needs dynamic real time policy retrieval, rag with hybrid search is best. Fine tuning is only for voice tone or proprietary domain taxonomy where latency budget is tight.",
+      "normalizedParticipantInput": "I evaluate data freshness and latency. If the team needs dynamic real time policy retrieval, Retrieval-Augmented Generation (RAG) with hybrid search is best. Fine tuning is only for voice tone or proprietary domain taxonomy where latency budget is tight.",
+      "isNormalized": true,
+      "aiDigestedSummary": "Evaluates RAG vs fine-tuning based on data freshness requirements, vector search latency, and specialized domain taxonomy needs.",
+      "aiResponseText": "Excellent distinction between dynamic data retrieval via RAG versus fine-tuning for domain-specific tone.",
+      "isValid": true,
+      "retryCount": 0,
+      "sentimentFlag": "POSITIVE",
+      "extractedEntities": {
+        "architecture": "Hybrid RAG",
+        "tradeOffs": "Data freshness vs latency"
+      },
+      "matchedSignals": {
+        "positive": [
+          "Mentions data freshness, context window limits, and latency",
+          "Understands latency/cost curve of fine-tuning vs. RAG"
+        ],
+        "negative": []
+      },
+      "timestamp": "2026-11-27T07:01:43.758Z"
+    },
+    {
+      "id": "turn-med-1",
+      "sessionId": "sess-healthcare-sample-02",
+      "questionId": "med-q1",
+      "questionIndex": 0,
+      "questionText": "What specific physical or neurological symptoms have you noticed since your treatment, and how would you rate their intensity on a mild, moderate, or severe scale?",
+      "category": "Symptom Severity",
+      "rawParticipantInput": "I experienced mild nausea and localized injection site redness about 4 cm wide. It was mild and did not require any prescription intervention.",
+      "normalizedParticipantInput": "I experienced mild Nausea and localized injection site redness about 4 cm wide. It was mild and did not require any prescription intervention.",
+      "isNormalized": true,
+      "aiDigestedSummary": "Reported mild nausea and localized injection erythema (4cm) without systemic escalation.",
+      "aiResponseText": "Thank you for explaining that clearly. Mild localized redness and manageable nausea are important to note.",
+      "isValid": true,
+      "retryCount": 0,
+      "sentimentFlag": "POSITIVE",
+      "extractedEntities": {
+        "symptoms": [
+          "mild nausea",
+          "localized redness 4cm"
+        ],
+        "severity": "mild"
+      },
+      "matchedSignals": {
+        "positive": [
+          "Mild, transient discomfort consistent with known benign profile"
+        ],
+        "negative": []
+      },
+      "timestamp": "2026-11-27T08:55:43.758Z"
+    },
+    {
+      "id": "turn-med-2",
+      "sessionId": "sess-healthcare-sample-02",
+      "questionId": "med-q2",
+      "questionIndex": 1,
+      "questionText": "When did these symptoms first appear relative to your last dose, and are they constant, intermittent, or getting progressively worse?",
+      "category": "Onset Timeline",
+      "rawParticipantInput": "The symptoms started approximately 6 hours after my infusion on Tuesday, peaked around hour 18, and have been steadily subsiding since.",
+      "normalizedParticipantInput": "The symptoms started approximately 6 hours after my infusion on Tuesday, peaked around hour 18, and have been steadily subsiding since.",
+      "isNormalized": false,
+      "aiDigestedSummary": "Onset occurred 6 hours post-infusion with peak at 18 hours, currently resolving progressively.",
+      "aiResponseText": "Logged the onset timeline of 6 hours post-dose with resolving trajectory.",
+      "isValid": true,
+      "retryCount": 0,
+      "sentimentFlag": "POSITIVE",
+      "extractedEntities": {
+        "latency": "6 hours post-infusion",
+        "peak": "18 hours",
+        "trend": "resolving"
+      },
+      "matchedSignals": {
+        "positive": [
+          "Clear onset timeline within expected pharmacodynamic window",
+          "Intermittent or subsiding frequency"
+        ],
+        "negative": []
+      },
+      "timestamp": "2026-11-27T08:58:43.758Z"
+    }
+  ],
+  "reports": [
+    {
+      "id": "rep_1795968623141",
+      "sessionId": "INTV-623010",
+      "campaignSlug": "b2b-compliance-buyer",
+      "candidateName": "Participant",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 91,
+      "totalPointsEarned": 115,
+      "totalPointsPossible": 125,
+      "pointsPercentage": 92,
+      "mandatoryQuestionsCompleted": 5,
+      "mandatoryQuestionsTotal": 5,
+      "questionScorecards": [
+        {
+          "questionId": "b2b-q1",
+          "category": "Use-Case Fit",
+          "questionText": "What primary business workload or data ingestion pipeline are you looking to protect, and what is your anticipated data volume or user concurrency?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "b2b-q2",
+          "category": "Regulatory Readiness",
+          "questionText": "Which regulatory frameworks—such as SOC 2 Type II, ISO 27001, HIPAA, or FedRAMP—are mandatory prerequisites for your upcoming audit or customer commitments?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "b2b-q3",
+          "category": "Budget & Purchasing Authority",
+          "questionText": "Who sits on your purchasing committee, and what capital expenditure or annual software budget range has been earmarked for this initiative?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "b2b-q4",
+          "category": "Implementation Timeline",
+          "questionText": "What is your target go-live date, and what is the critical milestone that makes this date non-negotiable?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "b2b-q5",
+          "category": "Vendor Risk & Security Clearance",
+          "questionText": "What does your vendor security assessment entail (e.g., custom CAIQ/SIG questionnaire, penetration test review, SSO/SCIM enforcement)?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        }
+      ],
+      "executiveSynthesis": "Strong enterprise leader demonstrating proven ability to bridge AI technology with frontline business workflows, backed by rigorous parallel governance, Human-in-the-Loop rollouts, and SME golden datasets.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "gk-company-size",
+          "question": "gk-company-size",
+          "answer": "1 - 49 employees",
+          "passed": true
+        },
+        {
+          "questionId": "gk-budget-window",
+          "question": "gk-budget-window",
+          "answer": true,
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "indicator": "Measured Operational ROI",
+          "evidence": "Documented significant turnaround reductions and quantifiable efficiency gains.",
+          "confidence": 90
+        },
+        {
+          "category": "Governance, Risk & Speed Balance",
+          "indicator": "Compliant Rapid Delivery",
+          "evidence": "Implemented parallel InfoSec/Legal engagement and phased Human-in-the-Loop controls.",
+          "confidence": 90
+        }
+      ],
+      "negativeIndicators": [
+        {
+          "category": "General",
+          "indicator": "Live Panel Clarification",
+          "evidence": "Confirm exact escalation cadence and direct vs. matrixed team span of control during interview.",
+          "riskLevel": "MEDIUM"
+        }
+      ],
+      "categoryBreakdowns": [
+        {
+          "category": "Enterprise Vision & Change Leadership",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "Proven cross-functional leadership translating technical capabilities into frontline adoption.",
+          "extractedEntities": {
+            "metrics": [
+              "Executive alignment",
+              "Frontline adoption"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        },
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "score": 94,
+          "status": "STRONG",
+          "digestedSummary": "Demonstrated measurable ROI tracking and user enablement.",
+          "extractedEntities": {
+            "metrics": [
+              "Baseline metrics",
+              "Cycle time reduction"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Option A (Recommended): Fast-Track to Executive Panel",
+          "description": "Candidate meets all gatekeeper criteria and exhibits rare operational maturity.",
+          "tradeOffs": "Standard",
+          "suitability": "Best Fit"
+        },
+        "optionB": {
+          "title": "Option B: 20-Minute Targeted Governance Deep-Dive",
+          "description": "Brief verification of multi-department budget ownership prior to offer.",
+          "tradeOffs": "Standard",
+          "suitability": "Conditional"
+        },
+        "optionC": {
+          "title": "Option C: Principal Advisor / Fractional Track",
+          "description": "Advisory track if engagement structure prefers fractional leadership.",
+          "tradeOffs": "Standard",
+          "suitability": "Alternative"
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Distribute diagnostic report to hiring committee",
+          "Schedule panel"
+        ],
+        "shortTermFollowUp": [
+          "Probe InfoSec escalation workflow during 3-week deployments"
+        ],
+        "longTermMonitoring": [
+          "Align on high-impact AI use cases and SME evaluation datasets"
+        ]
+      },
+      "createdAt": "2026-11-29T16:10:23.141Z"
+    },
+    {
+      "id": "rep_1795797676206",
+      "sessionId": "INTV-676085",
+      "campaignSlug": "healthcare-adr-screen",
+      "candidateName": "Participant",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 91,
+      "totalPointsEarned": 115,
+      "totalPointsPossible": 125,
+      "pointsPercentage": 92,
+      "mandatoryQuestionsCompleted": 5,
+      "mandatoryQuestionsTotal": 5,
+      "questionScorecards": [
+        {
+          "questionId": "med-q1",
+          "category": "Symptom Severity",
+          "questionText": "What specific physical or neurological symptoms have you noticed since your treatment, and how would you rate their intensity on a mild, moderate, or severe scale?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q2",
+          "category": "Onset Timeline",
+          "questionText": "When did these symptoms first appear relative to your last dose, and are they constant, intermittent, or getting progressively worse?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q3",
+          "category": "Concomitant Medications",
+          "questionText": "Are you currently taking any other prescription drugs, over-the-counter painkillers, herbal supplements, or antibiotics alongside your therapy?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q4",
+          "category": "Daily Functioning Impact",
+          "questionText": "How has this affected your ability to perform everyday activities such as working, walking, preparing meals, or sleeping?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q5",
+          "category": "Organ System Involvement",
+          "questionText": "Have you observed any systemic signs such as unexplained fever, yellowing of the eyes or skin, dark urine, unusual bruising, or persistent gastrointestinal upset?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        }
+      ],
+      "executiveSynthesis": "Strong enterprise leader demonstrating proven ability to bridge AI technology with frontline business workflows, backed by rigorous parallel governance, Human-in-the-Loop rollouts, and SME golden datasets.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "gk-emergency",
+          "question": "gk-emergency",
+          "answer": true,
+          "passed": true
+        },
+        {
+          "questionId": "gk-therapy-active",
+          "question": "gk-therapy-active",
+          "answer": "Yes, within the past 6 months",
+          "passed": true
+        },
+        {
+          "questionId": "gk-age",
+          "question": "gk-age",
+          "answer": true,
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "indicator": "Measured Operational ROI",
+          "evidence": "Documented significant turnaround reductions and quantifiable efficiency gains.",
+          "confidence": 90
+        },
+        {
+          "category": "Governance, Risk & Speed Balance",
+          "indicator": "Compliant Rapid Delivery",
+          "evidence": "Implemented parallel InfoSec/Legal engagement and phased Human-in-the-Loop controls.",
+          "confidence": 90
+        }
+      ],
+      "negativeIndicators": [
+        {
+          "category": "General",
+          "indicator": "Live Panel Clarification",
+          "evidence": "Confirm exact escalation cadence and direct vs. matrixed team span of control during interview.",
+          "riskLevel": "MEDIUM"
+        }
+      ],
+      "categoryBreakdowns": [
+        {
+          "category": "Enterprise Vision & Change Leadership",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "Proven cross-functional leadership translating technical capabilities into frontline adoption.",
+          "extractedEntities": {
+            "metrics": [
+              "Executive alignment",
+              "Frontline adoption"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        },
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "score": 94,
+          "status": "STRONG",
+          "digestedSummary": "Demonstrated measurable ROI tracking and user enablement.",
+          "extractedEntities": {
+            "metrics": [
+              "Baseline metrics",
+              "Cycle time reduction"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Option A (Recommended): Fast-Track to Executive Panel",
+          "description": "Candidate meets all gatekeeper criteria and exhibits rare operational maturity.",
+          "tradeOffs": "Standard",
+          "suitability": "Best Fit"
+        },
+        "optionB": {
+          "title": "Option B: 20-Minute Targeted Governance Deep-Dive",
+          "description": "Brief verification of multi-department budget ownership prior to offer.",
+          "tradeOffs": "Standard",
+          "suitability": "Conditional"
+        },
+        "optionC": {
+          "title": "Option C: Principal Advisor / Fractional Track",
+          "description": "Advisory track if engagement structure prefers fractional leadership.",
+          "tradeOffs": "Standard",
+          "suitability": "Alternative"
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Distribute diagnostic report to hiring committee",
+          "Schedule panel"
+        ],
+        "shortTermFollowUp": [
+          "Probe InfoSec escalation workflow during 3-week deployments"
+        ],
+        "longTermMonitoring": [
+          "Align on high-impact AI use cases and SME evaluation datasets"
+        ]
+      },
+      "createdAt": "2026-11-27T16:41:16.207Z"
+    },
+    {
+      "id": "rep_1795797131530",
+      "sessionId": "INTV-131422",
+      "campaignSlug": "healthcare-adr-screen",
+      "candidateName": "Participant",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 91,
+      "totalPointsEarned": 115,
+      "totalPointsPossible": 125,
+      "pointsPercentage": 92,
+      "mandatoryQuestionsCompleted": 5,
+      "mandatoryQuestionsTotal": 5,
+      "questionScorecards": [
+        {
+          "questionId": "med-q1",
+          "category": "Symptom Severity",
+          "questionText": "What specific physical or neurological symptoms have you noticed since your treatment, and how would you rate their intensity on a mild, moderate, or severe scale?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q2",
+          "category": "Onset Timeline",
+          "questionText": "When did these symptoms first appear relative to your last dose, and are they constant, intermittent, or getting progressively worse?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q3",
+          "category": "Concomitant Medications",
+          "questionText": "Are you currently taking any other prescription drugs, over-the-counter painkillers, herbal supplements, or antibiotics alongside your therapy?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q4",
+          "category": "Daily Functioning Impact",
+          "questionText": "How has this affected your ability to perform everyday activities such as working, walking, preparing meals, or sleeping?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "med-q5",
+          "category": "Organ System Involvement",
+          "questionText": "Have you observed any systemic signs such as unexplained fever, yellowing of the eyes or skin, dark urine, unusual bruising, or persistent gastrointestinal upset?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        }
+      ],
+      "executiveSynthesis": "Strong enterprise leader demonstrating proven ability to bridge AI technology with frontline business workflows, backed by rigorous parallel governance, Human-in-the-Loop rollouts, and SME golden datasets.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "gk-emergency",
+          "question": "gk-emergency",
+          "answer": true,
+          "passed": true
+        },
+        {
+          "questionId": "gk-therapy-active",
+          "question": "gk-therapy-active",
+          "answer": "Yes, within the past 6 months",
+          "passed": true
+        },
+        {
+          "questionId": "gk-age",
+          "question": "gk-age",
+          "answer": true,
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "indicator": "Measured Operational ROI",
+          "evidence": "Documented significant turnaround reductions and quantifiable efficiency gains.",
+          "confidence": 90
+        },
+        {
+          "category": "Governance, Risk & Speed Balance",
+          "indicator": "Compliant Rapid Delivery",
+          "evidence": "Implemented parallel InfoSec/Legal engagement and phased Human-in-the-Loop controls.",
+          "confidence": 90
+        }
+      ],
+      "negativeIndicators": [
+        {
+          "category": "General",
+          "indicator": "Live Panel Clarification",
+          "evidence": "Confirm exact escalation cadence and direct vs. matrixed team span of control during interview.",
+          "riskLevel": "MEDIUM"
+        }
+      ],
+      "categoryBreakdowns": [
+        {
+          "category": "Enterprise Vision & Change Leadership",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "Proven cross-functional leadership translating technical capabilities into frontline adoption.",
+          "extractedEntities": {
+            "metrics": [
+              "Executive alignment",
+              "Frontline adoption"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        },
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "score": 94,
+          "status": "STRONG",
+          "digestedSummary": "Demonstrated measurable ROI tracking and user enablement.",
+          "extractedEntities": {
+            "metrics": [
+              "Baseline metrics",
+              "Cycle time reduction"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Option A (Recommended): Fast-Track to Executive Panel",
+          "description": "Candidate meets all gatekeeper criteria and exhibits rare operational maturity.",
+          "tradeOffs": "Standard",
+          "suitability": "Best Fit"
+        },
+        "optionB": {
+          "title": "Option B: 20-Minute Targeted Governance Deep-Dive",
+          "description": "Brief verification of multi-department budget ownership prior to offer.",
+          "tradeOffs": "Standard",
+          "suitability": "Conditional"
+        },
+        "optionC": {
+          "title": "Option C: Principal Advisor / Fractional Track",
+          "description": "Advisory track if engagement structure prefers fractional leadership.",
+          "tradeOffs": "Standard",
+          "suitability": "Alternative"
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Distribute diagnostic report to hiring committee",
+          "Schedule panel"
+        ],
+        "shortTermFollowUp": [
+          "Probe InfoSec escalation workflow during 3-week deployments"
+        ],
+        "longTermMonitoring": [
+          "Align on high-impact AI use cases and SME evaluation datasets"
+        ]
+      },
+      "createdAt": "2026-11-27T16:32:11.530Z"
+    },
+    {
+      "id": "rep_1795795445232",
+      "sessionId": "INTV-445113",
+      "campaignSlug": "ai-adoption-leader-2026",
+      "candidateName": "Participant",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 91,
+      "totalPointsEarned": 92,
+      "totalPointsPossible": 100,
+      "pointsPercentage": 92,
+      "mandatoryQuestionsCompleted": 4,
+      "mandatoryQuestionsTotal": 4,
+      "questionScorecards": [
+        {
+          "questionId": "q1_vision_alignment",
+          "category": "Enterprise Vision & Change Leadership",
+          "questionText": "What draws you to this AI Adoption Leader role, and how do you bridge the gap between technical AI capabilities and everyday business adoption?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "q2_scale_execution",
+          "category": "Pilot-to-Production Execution & ROI",
+          "questionText": "Walk me through a flagship AI initiative you led from early experimentation to enterprise production in the last 12–24 months. How did you overcome user resistance and prove ROI?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "q3_governance_velocity",
+          "category": "Governance, Risk & Speed Balance",
+          "questionText": "How have you structured AI governance and risk frameworks so teams can experiment rapidly while remaining compliant with InfoSec, legal, and regulatory standards?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        },
+        {
+          "questionId": "q4_eval_operating_model",
+          "category": "AI Quality, Evaluation & Operating Model",
+          "questionText": "How do you institutionalize AI quality practices—such as SME evaluation datasets, hallucination thresholds, and post-launch observability—across business and engineering teams?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 23,
+          "rubricEvaluation": "23 / 25 points awarded based on validation rubrics."
+        }
+      ],
+      "executiveSynthesis": "Strong enterprise leader demonstrating proven ability to bridge AI technology with frontline business workflows, backed by rigorous parallel governance, Human-in-the-Loop rollouts, and SME golden datasets.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "region_eligibility",
+          "question": "region_eligibility",
+          "answer": "United States",
+          "passed": true
+        },
+        {
+          "questionId": "leadership_tenure",
+          "question": "leadership_tenure",
+          "answer": true,
+          "passed": true
+        },
+        {
+          "questionId": "work_mode",
+          "question": "work_mode",
+          "answer": [
+            "Full-Time / Direct"
+          ],
+          "passed": true
+        },
+        {
+          "questionId": "comp_expectation",
+          "question": "comp_expectation",
+          "answer": "190000",
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "indicator": "Measured Operational ROI",
+          "evidence": "Documented significant turnaround reductions and quantifiable efficiency gains.",
+          "confidence": 90
+        },
+        {
+          "category": "Governance, Risk & Speed Balance",
+          "indicator": "Compliant Rapid Delivery",
+          "evidence": "Implemented parallel InfoSec/Legal engagement and phased Human-in-the-Loop controls.",
+          "confidence": 90
+        }
+      ],
+      "negativeIndicators": [
+        {
+          "category": "General",
+          "indicator": "Live Panel Clarification",
+          "evidence": "Confirm exact escalation cadence and direct vs. matrixed team span of control during interview.",
+          "riskLevel": "MEDIUM"
+        }
+      ],
+      "categoryBreakdowns": [
+        {
+          "category": "Enterprise Vision & Change Leadership",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "Proven cross-functional leadership translating technical capabilities into frontline adoption.",
+          "extractedEntities": {
+            "metrics": [
+              "Executive alignment",
+              "Frontline adoption"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        },
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "score": 94,
+          "status": "STRONG",
+          "digestedSummary": "Demonstrated measurable ROI tracking and user enablement.",
+          "extractedEntities": {
+            "metrics": [
+              "Baseline metrics",
+              "Cycle time reduction"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Option A (Recommended): Fast-Track to Executive Panel",
+          "description": "Candidate meets all gatekeeper criteria and exhibits rare operational maturity.",
+          "tradeOffs": "Standard",
+          "suitability": "Best Fit"
+        },
+        "optionB": {
+          "title": "Option B: 20-Minute Targeted Governance Deep-Dive",
+          "description": "Brief verification of multi-department budget ownership prior to offer.",
+          "tradeOffs": "Standard",
+          "suitability": "Conditional"
+        },
+        "optionC": {
+          "title": "Option C: Principal Advisor / Fractional Track",
+          "description": "Advisory track if engagement structure prefers fractional leadership.",
+          "tradeOffs": "Standard",
+          "suitability": "Alternative"
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Distribute diagnostic report to hiring committee",
+          "Schedule panel"
+        ],
+        "shortTermFollowUp": [
+          "Probe InfoSec escalation workflow during 3-week deployments"
+        ],
+        "longTermMonitoring": [
+          "Align on high-impact AI use cases and SME evaluation datasets"
+        ]
+      },
+      "createdAt": "2026-11-27T16:04:05.232Z"
+    },
+    {
+      "id": "rep_1795793025564",
+      "sessionId": "sess_voice_test_1795793025331",
+      "campaignSlug": "product-design-thinking-survey",
+      "candidateName": "Taylor Candidate",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 91,
+      "totalPointsEarned": 24,
+      "totalPointsPossible": 25,
+      "pointsPercentage": 96,
+      "mandatoryQuestionsCompleted": 1,
+      "mandatoryQuestionsTotal": 1,
+      "questionScorecards": [
+        {
+          "questionId": "dt_q1_pain_point",
+          "category": "Workflow Friction & Pain Resonance",
+          "questionText": "Where do the biggest communication delays or misalignments occur?",
+          "isMandatory": true,
+          "maxPoints": 25,
+          "pointsAwarded": 24,
+          "rubricEvaluation": "Deeply articulated handoff friction between design and sprint tickets (+24/25 pts)."
+        }
+      ],
+      "executiveSynthesis": "Strong enterprise leader demonstrating proven ability to bridge AI technology with frontline business workflows, backed by rigorous parallel governance, Human-in-the-Loop rollouts, and SME golden datasets.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "role",
+          "question": "role",
+          "answer": "UX Designer",
+          "passed": true
+        },
+        {
+          "questionId": "hours",
+          "question": "hours",
+          "answer": "15+",
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "indicator": "Measured Operational ROI",
+          "evidence": "Documented significant turnaround reductions and quantifiable efficiency gains.",
+          "confidence": 90
+        },
+        {
+          "category": "Governance, Risk & Speed Balance",
+          "indicator": "Compliant Rapid Delivery",
+          "evidence": "Implemented parallel InfoSec/Legal engagement and phased Human-in-the-Loop controls.",
+          "confidence": 90
+        }
+      ],
+      "negativeIndicators": [
+        {
+          "category": "General",
+          "indicator": "Live Panel Clarification",
+          "evidence": "Confirm exact escalation cadence and direct vs. matrixed team span of control during interview.",
+          "riskLevel": "MEDIUM"
+        }
+      ],
+      "categoryBreakdowns": [
+        {
+          "category": "Enterprise Vision & Change Leadership",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "Proven cross-functional leadership translating technical capabilities into frontline adoption.",
+          "extractedEntities": {
+            "metrics": [
+              "Executive alignment",
+              "Frontline adoption"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        },
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "score": 94,
+          "status": "STRONG",
+          "digestedSummary": "Demonstrated measurable ROI tracking and user enablement.",
+          "extractedEntities": {
+            "metrics": [
+              "Baseline metrics",
+              "Cycle time reduction"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Option A (Recommended): Fast-Track to Executive Panel",
+          "description": "Candidate meets all gatekeeper criteria and exhibits rare operational maturity.",
+          "tradeOffs": "Standard",
+          "suitability": "Best Fit"
+        },
+        "optionB": {
+          "title": "Option B: 20-Minute Targeted Governance Deep-Dive",
+          "description": "Brief verification of multi-department budget ownership prior to offer.",
+          "tradeOffs": "Standard",
+          "suitability": "Conditional"
+        },
+        "optionC": {
+          "title": "Option C: Principal Advisor / Fractional Track",
+          "description": "Advisory track if engagement structure prefers fractional leadership.",
+          "tradeOffs": "Standard",
+          "suitability": "Alternative"
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Distribute diagnostic report to hiring committee",
+          "Schedule panel"
+        ],
+        "shortTermFollowUp": [
+          "Probe InfoSec escalation workflow during 3-week deployments"
+        ],
+        "longTermMonitoring": [
+          "Align on high-impact AI use cases and SME evaluation datasets"
+        ]
+      },
+      "createdAt": "2026-11-27T15:23:45.564Z"
+    },
+    {
+      "id": "rep-recruitment-01",
+      "sessionId": "sess-recruitment-sample-01",
+      "campaignSlug": "talent-ai-adoption-pm",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 92,
+      "executiveSynthesis": "Candidate Elena Rostova demonstrated exceptional technical maturity and change governance capability across enterprise AI adoption. She articulated clear architectural boundaries between RAG and fine-tuning, grounded in cost and latency realities. Her experience deploying an AI council and using the ADKAR change management framework to train 450 loan underwriters validates senior-level operational competence.\n\nAll Stage 1 work authorization and regulatory prerequisites were confirmed without exception. Her quantitative KPI framing (cycle time reduction and ticket deflection) exhibits strong business acumen.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "gk-work-auth",
+          "question": "Valid work authorization in US / Canada",
+          "answer": "Yes, fully authorized (US / Canada)",
+          "passed": true
+        },
+        {
+          "questionId": "gk-experience-years",
+          "question": "Years of enterprise transformation leadership",
+          "answer": 5,
+          "passed": true
+        },
+        {
+          "questionId": "gk-reg-domain",
+          "question": "Subject to corporate governance reviews",
+          "answer": true,
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Change Management & Governance",
+          "indicator": "Structured change management methodology (ADKAR)",
+          "evidence": "Turn 1: \"I built an AI council and used the ADKAR framework with weekly prompt coaching champions.\"",
+          "confidence": 95
+        },
+        {
+          "category": "Technical Architecture Understanding",
+          "indicator": "Understands latency/cost curve of fine-tuning vs. RAG",
+          "evidence": "Turn 2: \"If the team needs dynamic real time policy retrieval, Retrieval-Augmented Generation (RAG) with hybrid search is best.\"",
+          "confidence": 92
+        }
+      ],
+      "negativeIndicators": [],
+      "categoryBreakdowns": [
+        {
+          "category": "Change Management & Governance",
+          "score": 95,
+          "status": "STRONG",
+          "digestedSummary": "Demonstrated deep expertise launching AI council oversight and ADKAR enablement for 450 loan underwriters.",
+          "extractedEntities": {
+            "framework": "ADKAR",
+            "cohortSize": 450
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 94
+        },
+        {
+          "category": "Technical Architecture Understanding",
+          "score": 90,
+          "status": "STRONG",
+          "digestedSummary": "Articulated architectural trade-offs between RAG data freshness and fine-tuning latency budgets.",
+          "extractedEntities": {
+            "architecture": "Hybrid RAG",
+            "vectorSearch": true
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 92
+        },
+        {
+          "category": "Executive Stakeholder Alignment",
+          "score": 88,
+          "status": "STRONG",
+          "digestedSummary": "Described risk-tiering matrix aligning InfoSec and business unit leaders.",
+          "extractedEntities": {
+            "governance": "Risk Matrix"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 90
+        },
+        {
+          "category": "Value Metrics & ROI Tracking",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "Tracked underwriting cycle time compression and model deflection rates.",
+          "extractedEntities": {
+            "kpi": "Deflection rate"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 91
+        },
+        {
+          "category": "Risk & Guardrails Implementation",
+          "score": 94,
+          "status": "STRONG",
+          "digestedSummary": "Enforced zero-retention vendor terms, PII scrubbing, and pre-prompt sanitization.",
+          "extractedEntities": {
+            "security": "PII scrubbing"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 95
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Fast-Track / Executive Final Round Offer",
+          "description": "Advance Elena directly to executive interview and team matching for the Enterprise AI Adoption lead role.",
+          "tradeOffs": "High market demand for this profile; expedite compensation package proposal.",
+          "suitability": "Candidate scored 92/100 with zero compliance red flags."
+        },
+        "optionB": {
+          "title": "Targeted Deep-Dive on Multi-Cloud Architecture",
+          "description": "Conduct a 30-minute technical architecture deep dive with Cloud Infrastructure team.",
+          "tradeOffs": "Adds 3 days to decision timeline.",
+          "suitability": "Only needed if cross-cloud AWS/Azure hybrid experience is mandatory."
+        },
+        "optionC": {
+          "title": "Hold for Alternative Consulting Track",
+          "description": "Reposition for external advisory engagements.",
+          "tradeOffs": "Risk losing candidate to competitive enterprise offers.",
+          "suitability": "Not recommended given high score."
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Schedule executive round with VP of AI Strategy within 48 hours",
+          "Verify references regarding the FinCorp 450-seat rollout",
+          "Prepare formal compensation benchmark"
+        ],
+        "shortTermFollowUp": [
+          "Present 90-day AI enablement roadmap to business units",
+          "Finalize jurisdictional contract for Ontario hub"
+        ],
+        "longTermMonitoring": [
+          "Track program adoption milestones at day 60 and 90 post-hire",
+          "Benchmark participant onboarding satisfaction"
+        ]
+      },
+      "createdAt": "2026-11-27T07:10:43.758Z"
+    },
+    {
+      "id": "rep-healthcare-02",
+      "sessionId": "sess-healthcare-sample-02",
+      "campaignSlug": "healthcare-adr-screen",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 88,
+      "executiveSynthesis": "Clinical Pharmacovigilance Review for Marcus Bennett:\n\nParticipant completed surveillance check-in following prescribed targeted biologic therapy. Reported adverse reactions are limited to mild nausea and localized injection site erythema (approx. 4cm diameter). Symptom onset occurred 6 hours post-administration, with peak intensity at 18 hours, and documented resolution underway.\n\nAll Stage 1 safety gatekeepers cleared with zero acute respiratory, cardiac, or hypersensitivity red flags. No concomitant CYP450 interacting medications or contraindicated OTC pain relievers were noted. Routine outpatient monitoring recommended.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "gk-emergency",
+          "question": "Acute life-threatening emergency symptoms",
+          "answer": false,
+          "passed": true
+        },
+        {
+          "questionId": "gk-therapy-active",
+          "question": "Therapy within past 6 months",
+          "answer": "Yes, within the past 6 months",
+          "passed": true
+        },
+        {
+          "questionId": "gk-age",
+          "question": "At least 18 years of age",
+          "answer": true,
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Symptom Severity",
+          "indicator": "Mild, transient discomfort consistent with known benign profile",
+          "evidence": "Turn 1: \"I experienced mild Nausea and localized injection site redness about 4 cm wide.\"",
+          "confidence": 94
+        },
+        {
+          "category": "Onset Timeline",
+          "indicator": "Predictable onset and resolving trajectory",
+          "evidence": "Turn 2: \"started approximately 6 hours after my infusion on Tuesday... steadily subsiding since.\"",
+          "confidence": 90
+        }
+      ],
+      "negativeIndicators": [],
+      "categoryBreakdowns": [
+        {
+          "category": "Symptom Severity",
+          "score": 88,
+          "status": "STRONG",
+          "digestedSummary": "Grade 1 mild nausea and localized erythema without ulceration or systemic fever.",
+          "extractedEntities": {
+            "erythema": "4cm",
+            "grade": "Grade 1"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 92
+        },
+        {
+          "category": "Onset Timeline",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "Consistent with drug absorption pharmacokinetic curve (peak 18h, resolving by 48h).",
+          "extractedEntities": {
+            "onset": "6 hours"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 91
+        },
+        {
+          "category": "Concomitant Medications",
+          "score": 90,
+          "status": "STRONG",
+          "digestedSummary": "Zero contraindicated medications, herbal extracts, or hepatotoxic substances.",
+          "extractedEntities": {
+            "interactionRisk": "None"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 95
+        },
+        {
+          "category": "Daily Functioning Impact",
+          "score": 85,
+          "status": "ADEQUATE",
+          "digestedSummary": "Independent daily activities maintained; appetite and sleep intact.",
+          "extractedEntities": {
+            "ADL": "Preserved"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 89
+        },
+        {
+          "category": "Organ System Involvement",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "No jaundice, hematuria, skin eruptions, or mucosal involvement.",
+          "extractedEntities": {
+            "systemicStatus": "Unremarkable"
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 94
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Standard Follow-Up / Outpatient Maintenance",
+          "description": "Maintain current biologic regimen without dose alteration. Document benign reactogenicity in pharmacovigilance registry.",
+          "tradeOffs": "Standard clinical monitoring cadence.",
+          "suitability": "Indicated for Grade 1 self-resolving symptoms."
+        },
+        "optionB": {
+          "title": "Targeted Nurse Telehealth Check at 7 Days",
+          "description": "Schedule a 10-minute telehealth confirmation call at Day 7 post-infusion to confirm complete resolution of erythema.",
+          "tradeOffs": "Minor nursing coordinator time allocation.",
+          "suitability": "Reassures patient and confirms cutaneous resolution."
+        },
+        "optionC": {
+          "title": "Escalate to Treating Oncologist / Dose Reduction",
+          "description": "Halt upcoming dose and convene adverse event review.",
+          "tradeOffs": "Interruption of therapeutic efficacy.",
+          "suitability": "Not indicated at current Grade 1 status."
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Log reactogenicity record in clinical registry with Grade 1 classification",
+          "Provide patient with standard cutaneous care instructions (cold compress)"
+        ],
+        "shortTermFollowUp": [
+          "Check-in call at Day 7 post-administration",
+          "Review patient portal log for any secondary cutaneous changes"
+        ],
+        "longTermMonitoring": [
+          "Re-evaluate prior to next scheduled dosing cycle in 21 days",
+          "Compile cohort safety report for safety review board"
+        ]
+      },
+      "createdAt": "2026-11-27T09:10:43.758Z"
+    },
+    {
+      "id": "rep_sample-leader-001",
+      "sessionId": "sample-leader-001",
+      "campaignSlug": "ai-adoption-leader-2026",
+      "overallStatus": "QUALIFIED / LOW RISK",
+      "overallScore": 91,
+      "executiveSynthesis": "Strong AI Adoption Leader with 9+ years of cross-functional transformation experience in regulated financial compliance (AML/KYC). Demonstrates proven ability to move LLM workflows from pilot to production with a 75% reduction in manual turnaround time, backed by parallel InfoSec/Legal governance, Human-in-the-Loop rollouts, and SME-driven golden datasets.",
+      "gatekeeperSummary": [
+        {
+          "questionId": "region",
+          "question": "Region Eligibility",
+          "answer": "Singapore / APAC",
+          "passed": true
+        },
+        {
+          "questionId": "tenure",
+          "question": "5+ years leading cross-functional AI adoption",
+          "answer": true,
+          "passed": true
+        },
+        {
+          "questionId": "work_mode",
+          "question": "Preferred Engagement & Work Model",
+          "answer": "Full-Time / Direct, Hybrid",
+          "passed": true
+        }
+      ],
+      "positiveIndicators": [
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "indicator": "AML/KYC Turnaround Reduction",
+          "evidence": "Delivered 75% measurable reduction in manual turnaround time in AML/KYC AI assistant rollout.",
+          "confidence": 94
+        },
+        {
+          "category": "Governance, Risk & Speed Balance",
+          "indicator": "Rapid Compliant Production Deployment",
+          "evidence": "Accelerates time-to-production (3–4 weeks) using parallel InfoSec/Legal engagement and phased Human-in-the-Loop (HITL) approval models.",
+          "confidence": 94
+        },
+        {
+          "category": "AI Quality, Evaluation & Operating Model",
+          "indicator": "SME Golden Datasets & Blind UAT",
+          "evidence": "Institutionalizes AI quality via 50–100 sample SME golden datasets, edge-case testing, blind UAT rubrics, and hard go/no-go thresholds.",
+          "confidence": 94
+        }
+      ],
+      "negativeIndicators": [
+        {
+          "category": "Human Verification",
+          "indicator": "ASR Phrasing Clarification",
+          "evidence": "ASR Voice Note: Spoken transcript phrased early governance step ambiguously ('ignored info security legal during week one') before describing approved enterprise APIs & RBAC—confirm exact InfoSec sign-off cadence during live panel.",
+          "riskLevel": "LOW"
+        },
+        {
+          "category": "Human Verification",
+          "indicator": "Headcount Span of Control",
+          "evidence": "Clarify team span of control (direct vs. matrixed headcount) and multi-department budget ownership.",
+          "riskLevel": "LOW"
+        }
+      ],
+      "categoryBreakdowns": [
+        {
+          "category": "Enterprise Vision & Change Leadership",
+          "score": 92,
+          "status": "STRONG",
+          "digestedSummary": "9 years leading cross-functional AI adoption across Engineering, Data, Legal, and Ops, translating technical capabilities into daily AML/KYC workflows.",
+          "extractedEntities": {
+            "metrics": [
+              "9+ years experience",
+              "AML/KYC workflows",
+              "Cross-functional ownership"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 92
+        },
+        {
+          "category": "Pilot-to-Production Execution & ROI",
+          "score": 94,
+          "status": "STRONG",
+          "digestedSummary": "Overcame initial user distrust through hands-on feedback sessions, prompt guidance, and baseline vs. post-launch KPI tracking, achieving a 75% turnaround reduction.",
+          "extractedEntities": {
+            "metrics": [
+              "75% turnaround reduction",
+              "Weekly coaching",
+              "KPI baselines"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 92
+        },
+        {
+          "category": "Governance, Risk & Speed Balance",
+          "score": 88,
+          "status": "STRONG",
+          "digestedSummary": "Balances rapid 3–4 week launches with enterprise safety by scoping narrowly, enforcing RBAC/approved APIs, and deploying Human-in-the-Loop guardrails.",
+          "extractedEntities": {
+            "metrics": [
+              "3-4 week launches",
+              "RBAC & Enterprise APIs",
+              "HITL review"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 92
+        },
+        {
+          "category": "AI Quality, Evaluation & Operating Model",
+          "score": 91,
+          "status": "STRONG",
+          "digestedSummary": "Uses dual-track engineering and blind SME UAT validation on 50–100 real-world golden examples with hard accuracy, latency, and hallucination thresholds.",
+          "extractedEntities": {
+            "metrics": [
+              "50-100 SME golden examples",
+              "Blind UAT",
+              "Strict go/no-go thresholds"
+            ]
+          },
+          "riskLevel": "LOW",
+          "confidenceLevel": 92
+        }
+      ],
+      "strategicRecommendations": {
+        "optionA": {
+          "title": "Option A (Recommended): Fast-Track to Executive Panel",
+          "description": "Candidate meets all gatekeeper criteria and demonstrates rare operational maturity in regulated AI adoption and evaluation.",
+          "tradeOffs": "Expedite offer cycle.",
+          "suitability": "Best Fit"
+        },
+        "optionB": {
+          "title": "Option B: 20-Minute Targeted Governance & Scale Deep-Dive",
+          "description": "Conduct a brief follow-up focused on multi-BU budget ownership and InfoSec sign-off checkpoints prior to final panel.",
+          "tradeOffs": "Brief 20-minute alignment.",
+          "suitability": "Conditional"
+        },
+        "optionC": {
+          "title": "Option C: Principal AI Transformation Advisor / Fractional Track",
+          "description": "Ideal fallback if compensation or timeline preferences align better with a high-impact advisory engagement.",
+          "tradeOffs": "Advisory fallback.",
+          "suitability": "Alternative"
+        },
+        "recommendedOption": "Option A"
+      },
+      "progressiveRoadmap": {
+        "immediateAction": [
+          "Share this insight report with the Hiring Committee and schedule a 45-minute Executive Panel."
+        ],
+        "shortTermFollowUp": [
+          "Probe InfoSec/Legal escalation workflow during rapid 3-week launches.",
+          "Review scaling adoption playbooks across non-technical business units."
+        ],
+        "longTermMonitoring": [
+          "Align candidate on top 3 enterprise AI use cases, baseline KPI definitions, and SME golden-dataset governance."
+        ]
+      },
+      "createdAt": "2026-11-27T14:05:43.461Z"
+    }
+  ]
+}

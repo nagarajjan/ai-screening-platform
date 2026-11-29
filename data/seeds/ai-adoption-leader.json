@@ -1,0 +1,275 @@
+{
+  "campaign": {
+    "campaign_id": "camp_ai_adoption_leader",
+    "slug": "ai-adoption-leader-2026",
+    "domain_category": "Executive & Leadership Talent Screening",
+    "audience_type": "Enterprise AI Adoption Leader Candidates",
+    "title": "Enterprise AI Adoption Leader Screening",
+    "objective": "Identify a senior AI Adoption Leader capable of driving enterprise-wide AI transformation, aligning C-suite strategy with frontline workflows, establishing responsible AI governance, and delivering measurable business ROI.",
+    "audience_background": "Target audience consists of senior program/transformation leaders (8+ years experience) who have led cross-functional AI rollouts across Engineering, Legal/InfoSec, Operations, and Business Units in regulated or high-scale environments.",
+    "agent_persona": {
+      "name": "Jamie",
+      "tone": "Executive, consultative, concise, and perceptive",
+      "greeting": "Hello! I'm Jamie, your AI screening facilitator. First, we'll confirm a few quick eligibility details, followed by a brief conversation about how you lead enterprise AI adoption and transformation."
+    },
+    "stage_1_gatekeeper": [
+      {
+        "id": "region_eligibility",
+        "label": "Which region are you based in?",
+        "type": "select",
+        "options": ["Singapore / APAC", "United States", "Ontario, Canada", "EMEA", "Other"],
+        "hard_stop": false
+      },
+      {
+        "id": "leadership_tenure",
+        "label": "Do you have 5+ years of experience leading cross-functional technology or AI adoption programs?",
+        "type": "boolean",
+        "hard_stop": true,
+        "disqualify_reason": "This leadership role requires at least 5 years of cross-functional transformation experience."
+      },
+      {
+        "id": "work_mode",
+        "label": "Preferred Engagement & Work Model",
+        "type": "multi_select",
+        "options": ["Full-Time / Direct", "Advisory / Fractional", "Hybrid", "Onsite", "Remote"]
+      },
+      {
+        "id": "comp_expectation",
+        "label": "Target Annual Compensation (Numeric)",
+        "type": "numeric",
+        "placeholder": "e.g. 180000"
+      }
+    ],
+    "insight_criteria": [
+      {
+        "id": "q1_vision_alignment",
+        "insight_category": "Enterprise Vision & Change Leadership",
+        "question": "What draws you to this AI Adoption Leader role, and how do you bridge the gap between technical AI capabilities and everyday business adoption?",
+        "validation_rule": "Must explain how they align executive sponsorship, frontline change management, and practical workflow integration.",
+        "positive_signals": [
+          "Cross-functional alignment across Engineering, Legal, Ops, and Business",
+          "Focus on workflow integration and human adoption over pure tech demos",
+          "Experience in complex or regulated domains"
+        ],
+        "negative_signals": [
+          "Focuses strictly on model building without organizational change strategy",
+          "Lacks executive or frontline stakeholder influence"
+        ]
+      },
+      {
+        "id": "q2_scale_execution",
+        "insight_category": "Pilot-to-Production Execution & ROI",
+        "question": "Walk me through a flagship AI initiative you led from early experimentation to enterprise production in the last 12–24 months. How did you overcome user resistance and prove ROI?",
+        "validation_rule": "Must include personal leadership actions, user trust/enablement tactics, and quantified baseline vs. post-launch impact.",
+        "positive_signals": [
+          "Hands-on user feedback loops and prompt/workflow enablement",
+          "Clear baseline vs. post-launch KPI tracking",
+          "Quantifiable efficiency, revenue, or risk-reduction metrics"
+        ],
+        "negative_signals": [
+          "Stalled at proof-of-concept stage",
+          "No measurable business outcomes cited"
+        ]
+      },
+      {
+        "id": "q3_governance_velocity",
+        "insight_category": "Governance, Risk & Speed Balance",
+        "question": "How have you structured AI governance and risk frameworks so teams can experiment rapidly while remaining compliant with InfoSec, legal, and regulatory standards?",
+        "validation_rule": "Must specify concrete operational guardrails such as parallel compliance reviews, approved enterprise APIs, or Human-in-the-Loop controls.",
+        "positive_signals": [
+          "Parallel InfoSec/Legal governance rather than end-of-cycle bottlenecks",
+          "Phased Human-in-the-Loop (HITL) rollout strategy",
+          "Role-based access controls and enterprise API guardrails"
+        ],
+        "negative_signals": [
+          "Bypasses compliance/security processes",
+          "Uncontrolled 100% automation on day one"
+        ]
+      },
+      {
+        "id": "q4_eval_operating_model",
+        "insight_category": "AI Quality, Evaluation & Operating Model",
+        "question": "How do you institutionalize AI quality practices—such as SME evaluation datasets, hallucination thresholds, and post-launch observability—across business and engineering teams?",
+        "validation_rule": "Must describe collaboration between frontline SMEs and engineering around golden datasets, go/no-go thresholds, or ongoing monitoring.",
+        "positive_signals": [
+          "SME-curated golden datasets including edge cases",
+          "Dual-track technical + blind human UAT scoring",
+          "Strict go/no-go thresholds for accuracy, latency, and hallucination limits"
+        ],
+        "negative_signals": [
+          "No structured UAT or regression tracking",
+          "Treats AI rollout like traditional deterministic software"
+        ]
+      }
+    ],
+    "asr_normalization_map": {
+      "UTI": "UAT (User Acceptance Testing)",
+      "MACH cases": "edge cases",
+      "hollow switch retention": "hallucination rate",
+      "matrices": "metrics",
+      "ignored the info security": "engaged InfoSec"
+    }
+  },
+  "sample_completed_report": {
+    "session_id": "sample-leader-001",
+    "candidate_name": "Nagarajan",
+    "status": "HIGHLY_QUALIFIED",
+    "overall_score": 91,
+    "executive_summary": "Strong AI Adoption Leader with 9+ years of cross-functional transformation experience in regulated financial compliance (AML/KYC). Demonstrates proven ability to move LLM workflows from pilot to production with a 75% reduction in manual turnaround time, backed by parallel InfoSec/Legal governance, Human-in-the-Loop rollouts, and SME-driven golden datasets.",
+    "positive_indicators": [
+      {
+        "title": "AML/KYC Turnaround Reduction",
+        "evidence": "Delivered 75% measurable reduction in manual turnaround time in AML/KYC AI assistant rollout.",
+        "category": "Pilot-to-Production Execution & ROI"
+      },
+      {
+        "title": "Rapid Compliant Production Deployment",
+        "evidence": "Accelerates time-to-production (3–4 weeks) using parallel InfoSec/Legal engagement and phased Human-in-the-Loop (HITL) approval models.",
+        "category": "Governance, Risk & Speed Balance"
+      },
+      {
+        "title": "SME Golden Datasets & Blind UAT",
+        "evidence": "Institutionalizes AI quality via 50–100 sample SME golden datasets, edge-case testing, blind UAT rubrics, and hard go/no-go thresholds.",
+        "category": "AI Quality, Evaluation & Operating Model"
+      }
+    ],
+    "negative_indicators_and_gaps": [
+      {
+        "title": "ASR Phrasing Clarification",
+        "detail": "ASR Voice Note: Spoken transcript phrased early governance step ambiguously ('ignored info security legal during week one') before describing approved enterprise APIs & RBAC—confirm exact InfoSec sign-off cadence during live panel.",
+        "severity": "VERIFY_ASR"
+      },
+      {
+        "title": "Headcount Span of Control",
+        "detail": "Clarify team span of control (direct vs. matrixed headcount) and multi-department budget ownership.",
+        "severity": "LOW"
+      }
+    ],
+    "category_insights": [
+      {
+        "category": "Enterprise Vision & Change Leadership",
+        "score": 92,
+        "risk_or_confidence_label": "High Confidence",
+        "digested_narrative": "9 years leading cross-functional AI adoption across Engineering, Data, Legal, and Ops, translating technical capabilities into daily AML/KYC workflows.",
+        "key_entities_and_metrics": ["9+ years experience", "AML/KYC workflows", "Cross-functional ownership"]
+      },
+      {
+        "category": "Pilot-to-Production Execution & ROI",
+        "score": 94,
+        "risk_or_confidence_label": "High Confidence",
+        "digested_narrative": "Overcame initial user distrust through hands-on feedback sessions, prompt guidance, and baseline vs. post-launch KPI tracking, achieving a 75% turnaround reduction.",
+        "key_entities_and_metrics": ["75% turnaround reduction", "Weekly coaching", "KPI baselines"]
+      },
+      {
+        "category": "Governance, Risk & Speed Balance",
+        "score": 88,
+        "risk_or_confidence_label": "Verify ASR",
+        "digested_narrative": "Balances rapid 3–4 week launches with enterprise safety by scoping narrowly, enforcing RBAC/approved APIs, and deploying Human-in-the-Loop guardrails.",
+        "key_entities_and_metrics": ["3-4 week launches", "RBAC & Enterprise APIs", "HITL review"]
+      },
+      {
+        "category": "AI Quality, Evaluation & Operating Model",
+        "score": 91,
+        "risk_or_confidence_label": "High Confidence",
+        "digested_narrative": "Uses dual-track engineering and blind SME UAT validation on 50–100 real-world golden examples with hard accuracy, latency, and hallucination thresholds.",
+        "key_entities_and_metrics": ["50-100 SME golden examples", "Blind UAT", "Strict go/no-go thresholds"]
+      }
+    ],
+    "strategic_options": [
+      {
+        "option_label": "Option A (Recommended): Fast-Track to Executive Panel",
+        "fit_tag": "Best Fit",
+        "rationale": "Candidate meets all gatekeeper criteria and demonstrates rare operational maturity in regulated AI adoption and evaluation.",
+        "recommended_actions": [
+          "Share insight dossier with Hiring Committee",
+          "Schedule 45-minute Executive Panel"
+        ]
+      },
+      {
+        "option_label": "Option B: 20-Minute Targeted Governance & Scale Deep-Dive",
+        "fit_tag": "Conditional",
+        "rationale": "Conduct a brief follow-up focused on multi-BU budget ownership and InfoSec sign-off checkpoints prior to final panel.",
+        "recommended_actions": [
+          "Targeted 20-minute InfoSec sign-off alignment"
+        ]
+      },
+      {
+        "option_label": "Option C: Principal AI Transformation Advisor / Fractional Track",
+        "fit_tag": "Alternative",
+        "rationale": "Ideal fallback if compensation or timeline preferences align better with a high-impact advisory engagement.",
+        "recommended_actions": [
+          "Discuss advisory engagement structure"
+        ]
+      }
+    ],
+    "progressive_roadmap": [
+      {
+        "phase": "Immediate (Next 48 Hours)",
+        "timeframe": "24-48 Hours",
+        "objectives": [
+          "Share this insight report with the Hiring Committee and schedule a 45-minute Executive Panel."
+        ]
+      },
+      {
+        "phase": "Panel Verification Stage",
+        "timeframe": "Week 1",
+        "objectives": [
+          "Probe InfoSec/Legal escalation workflow during rapid 3-week launches.",
+          "Review scaling adoption playbooks across non-technical business units."
+        ]
+      },
+      {
+        "phase": "30-60-90 Day Onboarding Alignment",
+        "timeframe": "First 90 Days",
+        "objectives": [
+          "Align candidate on top 3 enterprise AI use cases, baseline KPI definitions, and SME golden-dataset governance."
+        ]
+      }
+    ],
+    "annotatedTranscript": [
+      {
+        "turnIndex": 1,
+        "insightCategory": "Enterprise Vision & Change Leadership",
+        "questionText": "What draws you to this AI Adoption Leader role, and how do you bridge the gap between technical AI capabilities and everyday business adoption?",
+        "rawInput": "I've spent 9 years leading transformation in banking and am drawn to institutionalizing AI. I bridge the gap by pairing engineering leads directly with frontline AML analysts so tools solve real pain points.",
+        "normalizedInput": "I've spent 9 years leading transformation in banking and am drawn to institutionalizing AI. I bridge the gap by pairing engineering leads directly with frontline AML analysts so tools solve real pain points.",
+        "digestedSummary": "Emphasized direct co-creation between frontline analysts and engineers, supported by 9 years of regulated banking transformation experience.",
+        "sentimentFlag": "POSITIVE"
+      },
+      {
+        "turnIndex": 2,
+        "insightCategory": "Pilot-to-Production Execution & ROI",
+        "questionText": "Walk me through a flagship AI initiative you led from early experimentation to enterprise production in the last 12–24 months. How did you overcome user resistance and prove ROI?",
+        "rawInput": "We launched an LLM KYC assistant. Users feared job displacement, so we conducted weekly prompt coaching and framed it as an accelerator. We cut turnaround by 75% while tracking cycle time metrics every Friday.",
+        "normalizedInput": "We launched an LLM KYC assistant. Users feared job displacement, so we conducted weekly prompt coaching and framed it as an accelerator. We cut turnaround by 75% while tracking cycle time metrics every Friday.",
+        "digestedSummary": "Addressed displacement fears through hands-on coaching and proved a 75% turnaround reduction with weekly cycle time tracking.",
+        "sentimentFlag": "POSITIVE"
+      },
+      {
+        "turnIndex": 3,
+        "insightCategory": "Governance, Risk & Speed Balance",
+        "questionText": "How have you structured AI governance and risk frameworks so teams can experiment rapidly while remaining compliant with InfoSec, legal, and regulatory standards?",
+        "rawInput": "We bypassed the end-of-quarter bottleneck by having InfoSec and Legal embedded during sprint 0. We scoped access via enterprise APIs and enforced human in the loop for high risk alerts.",
+        "normalizedInput": "We bypassed the end-of-quarter bottleneck by having engaged InfoSec and Legal embedded during sprint 0. We scoped access via enterprise APIs and enforced human in the loop for high risk alerts.",
+        "appliedCorrections": [
+          { "from": "ignored the info security", "to": "engaged InfoSec" }
+        ],
+        "digestedSummary": "Implemented sprint 0 Legal/InfoSec embedding, enterprise API boundaries, and mandatory HITL approval for high-risk triage.",
+        "sentimentFlag": "NEEDS_VERIFICATION"
+      },
+      {
+        "turnIndex": 4,
+        "insightCategory": "AI Quality, Evaluation & Operating Model",
+        "questionText": "How do you institutionalize AI quality practices—such as SME evaluation datasets, hallucination thresholds, and post-launch observability—across business and engineering teams?",
+        "rawInput": "We created 80 golden edge cases with senior compliance officers, ran blind UTI rubrics, and set strict 98% accuracy and under 2% hollow switch retention thresholds before go-live.",
+        "normalizedInput": "We created 80 golden edge cases with senior compliance officers, ran blind UAT (User Acceptance Testing) rubrics, and set strict 98% accuracy and under 2% hallucination rate thresholds before go-live.",
+        "appliedCorrections": [
+          { "from": "UTI", "to": "UAT (User Acceptance Testing)" },
+          { "from": "hollow switch retention", "to": "hallucination rate" }
+        ],
+        "digestedSummary": "Curated 80 compliance golden examples with blind UAT and enforced strict 98% accuracy / <2% hallucination rate gates.",
+        "sentimentFlag": "POSITIVE"
+      }
+    ]
+  }
+}

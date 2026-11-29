@@ -1,0 +1,89 @@
+{
+  "campaign": {
+    "campaign_id": "camp_clinical_adr_001",
+    "slug": "adr-post-treatment-2026",
+    "domain_category": "Healthcare / Pharmacovigilance",
+    "audience_type": "Post-Treatment Patients",
+    "title": "Adverse Drug Reaction (ADR) Post-Treatment Screening",
+    "objective": "Screen patients following medication initiation or dose changes to identify potential Adverse Drug Reactions (ADRs), assess symptom onset and severity, flag urgent safety red flags, and generate a structured pharmacovigilance intake report.",
+    "audience_background": "Target audience consists of adult patients who recently started a prescribed therapy or adjusted dosage within the past 14 days and are reporting new or changing physical or psychological symptoms.",
+    "agent_persona": {
+      "name": "Jamie",
+      "tone": "Calm, empathetic, clear, and safety-conscious",
+      "greeting": "Hello! I'm Jamie, a clinical screening assistant. I'll ask a few quick eligibility questions first, then walk through what you've been experiencing since starting or adjusting your medication."
+    },
+    "stage_1_gatekeeper": [
+      {
+        "id": "adult_consent",
+        "label": "Are you 18 years of age or older and consenting to share symptom details for safety review?",
+        "type": "boolean",
+        "hard_stop": true,
+        "disqualify_reason": "This automated screening flow is configured for adult participants (18+) with active consent."
+      },
+      {
+        "id": "recent_medication_change",
+        "label": "Have you started a new medication or changed your dose within the last 30 days?",
+        "type": "boolean",
+        "hard_stop": true,
+        "disqualify_reason": "This screening specifically covers recent medication initiation or dosage adjustments within 30 days."
+      },
+      {
+        "id": "reporting_mode",
+        "label": "Preferred Screening Mode",
+        "type": "select",
+        "options": ["Voice", "Text"],
+        "hard_stop": false
+      }
+    ],
+    "insight_criteria": [
+      {
+        "id": "q1_primary_symptom",
+        "insight_category": "Symptom Presentation & Severity",
+        "question": "What symptoms are you experiencing right now, and how severe are they on a scale of mild, moderate, or severe?",
+        "validation_rule": "Must identify at least one specific symptom AND indicate severity level or daily functional impact.",
+        "positive_signals": [
+          "Mild or resolving symptoms with minimal impact on daily activities",
+          "Clear description of symptom pattern"
+        ],
+        "negative_signals": [
+          "Severe or rapidly worsening symptoms",
+          "Red-flag signs such as breathing difficulty, chest pain, severe rash/swelling, or fainting"
+        ]
+      },
+      {
+        "id": "q2_onset_timeline",
+        "insight_category": "Temporal Onset & Causality",
+        "question": "When did these symptoms first start relative to taking your medication or dose change, and have they changed since onset?",
+        "validation_rule": "Must provide a time reference (hours/days after dose or date) AND describe progression (improving, worsening, or fluctuating).",
+        "positive_signals": [
+          "Symptoms improving or stabilizing over time",
+          "Clear timeline relative to medication schedule"
+        ],
+        "negative_signals": [
+          "Close temporal onset after dose increase/new drug with worsening trajectory",
+          "Unclear or conflicting timeline requiring clinician clarification"
+        ]
+      },
+      {
+        "id": "q3_meds_and_actions",
+        "insight_category": "Concomitant Medications & Patient Actions",
+        "question": "Are you taking any other prescription drugs, over-the-counter medicines, or supplements, and have you skipped or changed any doses on your own?",
+        "validation_rule": "Must state whether other medications/supplements are used AND clarify if any dose changes or missed doses occurred.",
+        "positive_signals": [
+          "Accurate medication list provided and no unapproved dose changes",
+          "Following care instructions while awaiting review"
+        ],
+        "negative_signals": [
+          "Self-discontinued or double-dosed medication without guidance",
+          "Potential drug-drug interaction or unreported supplement use"
+        ]
+      }
+    ],
+    "asr_normalization_map": {
+      "nausea and vomiting": "nausea and vomiting",
+      "short of breath": "dyspnea / shortness of breath",
+      "hives or rash": "cutaneous rash / urticaria",
+      "mg": "milligrams"
+    }
+  }
+}

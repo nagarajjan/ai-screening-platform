@@ -1,0 +1,1360 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import {
+  Mic,
+  MicOff,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
+  Volume2,
+  FileText,
+  ArrowRight,
+  Loader2,
+  ShieldCheck,
+  Compass,
+  MessageSquare,
+  Award,
+  FastForward,
+  UserCheck,
+  ExternalLink
+} from "lucide-react";
+
+export interface GatekeeperField {
+  id: string;
+  label: string;
+  type: "select" | "multi_select" | "boolean" | "numeric" | "regex_text";
+  options?: string[];
+  placeholder?: string;
+  hard_stop?: boolean;
+  disqualify_reason?: string;
+}
+
+export interface InsightQuestion {
+  id: string;
+  insight_category: string;
+  question: string;
+  validation_rule: string;
+  positive_signals: string[];
+  negative_signals: string[];
+  isMandatory?: boolean;
+  maxPoints?: number;
+  scoringRubric?: {
+    fullCreditCriteria: string;
+    partialCreditCriteria: string;
+    zeroCreditCriteria: string;
+  };
+}
+
+export interface CampaignBlueprint {
+  campaign_id: string;
+  slug: string;
+  domain_category: string;
+  audience_type: string;
+  title: string;
+  objective: string;
+  audience_background?: string;
+  allowed_modalities?: 'BOTH' | 'VOICE_ONLY' | 'TEXT_ONLY';
+  default_modality?: 'VOICE' | 'TEXT';
+  agent_persona: {
+    name: string;
+    tone: string;
+    greeting: string;
+  };
+  stage_1_gatekeeper: GatekeeperField[];
+  insight_criteria: InsightQuestion[];
+  asr_normalization_map?: Record<string, string>;
+  total_max_points?: number;
+}
+
+interface DigestedNote {
+  questionId: string;
+  insightCategory: string;
+  questionText: string;
+  rawInput: string;
+  normalizedInput: string;
+  appliedCorrections: Array<{ from: string; to: string }>;
+  digestedSummary: string;
+  extractedEntities: string[];
+  sentimentFlag:
+    | "POSITIVE"
+    | "NEUTRAL"
+    | "NEGATIVE_RISK"
+    | "NEEDS_VERIFICATION";
+  matchedPositiveSignals: string[];
+  matchedNegativeSignals: string[];
+  pointsAwarded?: number;
+  maxPoints?: number;
+  scoringExplanation?: string;
+  isMandatory?: boolean;
+}
+
+export default function ScreeningRunner({
+  campaign,
+}: {
+  campaign: CampaignBlueprint;
+}) {
+  const searchParams = useSearchParams();
+  const participantName = searchParams?.get("name") || "";
+  const participantEmail = searchParams?.get("email") || "";
+  const participantRole = searchParams?.get("role") || "";
+  const modeParam = searchParams?.get("mode")?.toUpperCase();
+
+  const [phase, setPhase] = useState<
+    "GATEKEEPER" | "MODALITY" | "INTERVIEW" | "DISQUALIFIED" | "COMPILING" | "SUBMITTED"
+  >("GATEKEEPER");
+  const [completedInterviewId, setCompletedInterviewId] = useState<string>("");
+  const [completedTimestamp, setCompletedTimestamp] = useState<string>("");
+  const [gatekeeperData, setGatekeeperData] = useState<Record<string, any>>({});
+  const [disqualifyReason, setDisqualifyReason] = useState<string>("");
+  const [tosAccepted, setTosAccepted] = useState(false);
+  const [candidatePreferredModality, setCandidatePreferredModality] = useState<"VOICE" | "TEXT">(
+    modeParam === "VOICE" ? "VOICE" : modeParam === "TEXT" ? "TEXT" : (campaign.default_modality || "TEXT")
+  );
+  const [modality, setModality] = useState<"TEXT" | "VOICE">(
+    modeParam === "VOICE" ? "VOICE" : modeParam === "TEXT" ? "TEXT" : (campaign.default_modality || "TEXT")
+  );
+
+  // Stage 2 Interview State
+  const [currentQIndex, setCurrentQIndex] = useState(0);
+  const [messages, setMessages] = useState<
+    Array<{ role: "agent" | "user"; text: string; badge?: string }>
+  >([]);
+  const [inputText, setInputText] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [micErrorMsg, setMicErrorMsg] = useState<string>("");
+  const [isAudioConnecting, setIsAudioConnecting] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const mediaRecorderRef = useRef<any>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerIntervalRef = useRef<any>(null);
+  const shouldListenRef = useRef(false);
+  const [digestedNotes, setDigestedNotes] = useState<DigestedNote[]>([]);
+  const [showNotesSidebar, setShowNotesSidebar] = useState(true);
+
+  const recognitionRef = useRef<any>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  useEffect(() => {
+    if (isListening) {
+      setRecordingSeconds(0);
+      timerIntervalRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+    } else {
+      if (timerIntervalRef.current) {
+        clearInterval(timerIntervalRef.current);
+      }
+    }
+    return () => {
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    };
+  }, [isListening]);
+
+  // Text-to-Speech helper for Voice mode
+  const speakText = (text: string) => {
+    if (modality !== "VOICE" || typeof window === "undefined" || !window.speechSynthesis) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 1.02;
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      console.warn("Speech synthesis error", e);
+    }
+  };
+
+  // Resilient Dual-Pipeline Audio Listener (MediaRecorder + SpeechRecognition)
+  const startListening = async () => {
+    if (typeof window === "undefined") return;
+    setMicErrorMsg("");
+    setIsAudioConnecting(true);
+
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setMicErrorMsg("Microphone audio device is not supported on this browser.");
+        setIsAudioConnecting(false);
+        return;
+      }
+
+      // Step 1: Request active media stream
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+
+      // Step 2: Initialize MediaRecorder for guaranteed audio capture
+      try {
+        const recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            audioChunksRef.current.push(e.data);
+          }
+        };
+        recorder.start(250);
+        mediaRecorderRef.current = recorder;
+      } catch (recErr) {
+        console.warn("MediaRecorder init failed, continuing with speech recognition:", recErr);
+      }
+
+      // Step 3: Initialize Web Speech API for real-time live typing
+      const SpeechRecognition =
+        (window as any).SpeechRecognition ||
+        (window as any).webkitSpeechRecognition;
+
+      if (SpeechRecognition) {
+        try {
+          if (recognitionRef.current) {
+            try { recognitionRef.current.abort(); } catch (_) {}
+          }
+          const recognition = new SpeechRecognition();
+          recognition.lang = "en-US";
+          recognition.interimResults = true;
+          recognition.continuous = true;
+
+          recognition.onresult = (event: any) => {
+            let transcript = "";
+            for (let i = 0; i < event.results.length; i++) {
+              transcript += event.results[i][0].transcript;
+            }
+            if (transcript.trim()) {
+              setInputText(transcript);
+            }
+          };
+
+          recognition.onerror = (e: any) => {
+            console.warn("Live speech recognizer warning:", e.error);
+          };
+
+          recognition.onend = () => {
+            if (shouldListenRef.current && isListening) {
+              try { recognition.start(); } catch (_) {}
+            }
+          };
+
+          recognitionRef.current = recognition;
+          recognition.start();
+        } catch (srErr) {
+          console.warn("Live Web Speech error:", srErr);
+        }
+      }
+
+      shouldListenRef.current = true;
+      setIsListening(true);
+      setIsAudioConnecting(false);
+    } catch (err: any) {
+      console.warn("Microphone access error:", err);
+      setIsAudioConnecting(false);
+      setIsListening(false);
+      shouldListenRef.current = false;
+      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+        setMicErrorMsg("Microphone access was denied. Please allow microphone permissions in your browser URL bar.");
+      } else {
+        setMicErrorMsg("Microphone could not be accessed: " + (err.message || String(err)));
+      }
+    }
+  };
+
+  const stopListening = async () => {
+    shouldListenRef.current = false;
+    setIsListening(false);
+    setIsAudioConnecting(false);
+
+    // Stop MediaRecorder and audio stream
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+        mediaRecorderRef.current.stream?.getTracks().forEach((track: any) => track.stop());
+      } catch (e) {
+        console.warn("Error stopping MediaRecorder:", e);
+      }
+    }
+
+    // Stop live speech recognition
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (e) {
+        console.warn("Error stopping recognition:", e);
+      }
+    }
+
+    // If input text is still empty but audio was recorded, send to transcribe API
+    if (!inputText.trim() && audioChunksRef.current.length > 0) {
+      try {
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const formData = new FormData();
+        formData.append("audio", audioBlob, "recording.webm");
+        const activeQ = campaign.insight_criteria[currentQIndex];
+        formData.append("question", activeQ?.question || "");
+
+        const res = await fetch("/api/screen/transcribe", {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        if (data.transcript) {
+          setInputText(data.transcript);
+        }
+      } catch (transcribeErr) {
+        console.warn("Background audio transcription error:", transcribeErr);
+      }
+    }
+  };
+
+  // Toggle SpeechRecognition
+  const toggleListening = () => {
+    if (isListening) {
+      stopListening();
+    } else {
+      startListening();
+    }
+  };
+
+  // Stage 1 Validation
+  const handleGatekeeperSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    for (const field of campaign.stage_1_gatekeeper || []) {
+      const val = gatekeeperData[field.id];
+      if (field.hard_stop && field.type === "boolean" && val === false) {
+        setDisqualifyReason(
+          field.disqualify_reason ||
+            "Your profile does not match the mandatory eligibility criteria for this screening."
+        );
+        setPhase("DISQUALIFIED");
+        return;
+      }
+    }
+    // If candidate has explicitly pre-selected modality or link has mode, start interview directly
+    startInterview(candidatePreferredModality);
+  };
+
+  // Start Stage 2 Conversation
+  const startInterview = (selectedMode: "TEXT" | "VOICE") => {
+    setModality(selectedMode);
+    setPhase("INTERVIEW");
+    const firstQuestion = campaign.insight_criteria?.[0] || {
+      id: "q1",
+      insight_category: "General Competency",
+      question: "Could you walk me through your background?",
+      validation_rule: "Detail background",
+      positive_signals: [],
+      negative_signals: []
+    };
+    const greetingPrefix = participantName ? `Welcome ${participantName}! ` : "";
+    const intro = `${greetingPrefix}${campaign.agent_persona.greeting}\n\nLet's begin with **${firstQuestion.insight_category}**: ${firstQuestion.question}`;
+    setMessages([{ role: "agent", text: intro }]);
+    if (selectedMode === "VOICE") {
+      setTimeout(() => {
+        speakText(intro.replace(/\*\*/g, ""));
+        // Automatically activate listening after AI speaks prompt if browser allows
+        setTimeout(() => {
+          if (!isListening) toggleListening();
+        }, 1200);
+      }, 200);
+    }
+  };
+
+  // Handle Skipping an Optional Question
+  const handleSkipQuestion = async () => {
+    const activeQuestion = campaign.insight_criteria[currentQIndex];
+    if (activeQuestion.isMandatory !== false) return; // Cannot skip mandatory question
+
+    const skippedNote: DigestedNote = {
+      questionId: activeQuestion.id,
+      insightCategory: activeQuestion.insight_category,
+      questionText: activeQuestion.question,
+      rawInput: "[Question Skipped by Participant]",
+      normalizedInput: "[Question Skipped by Participant]",
+      appliedCorrections: [],
+      digestedSummary: "Participant chose to skip this optional question.",
+      extractedEntities: [],
+      sentimentFlag: "NEUTRAL",
+      matchedPositiveSignals: [],
+      matchedNegativeSignals: [],
+      pointsAwarded: 0,
+      maxPoints: activeQuestion.maxPoints || 25,
+      scoringExplanation: "Optional question was skipped; 0 points recorded.",
+      isMandatory: false
+    };
+
+    const nextNotes = [...digestedNotes, skippedNote];
+    setDigestedNotes(nextNotes);
+
+    const nextIndex = currentQIndex + 1;
+    if (nextIndex < campaign.insight_criteria.length) {
+      const nextQ = campaign.insight_criteria[nextIndex];
+      const nextQuestionMsg = `Question ${nextIndex + 1} of ${campaign.insight_criteria.length}:\n\n**${nextQ.insight_category}**\n${nextQ.question}`;
+      setCurrentQIndex(nextIndex);
+      setMessages((prev) => [
+        ...prev,
+        { role: "agent", text: nextQuestionMsg, badge: `Question ${nextIndex + 1}` },
+      ]);
+      speakText(nextQ.question);
+    } else {
+      const closingMsg = `You have completed all screening questions. Compiling your executive report now...`;
+      setMessages((prev) => [
+        ...prev,
+        { role: "agent", text: closingMsg, badge: "Completed" },
+      ]);
+      speakText(closingMsg);
+      await compileAndRedirect(nextNotes);
+    }
+  };
+
+  // Handle Answer Submission (Listen -> Normalize -> Validate -> Digest)
+  const handleSendTurn = async () => {
+    // If input text is empty, check if we recorded audio chunks to transcribe
+    let userMessage = inputText.trim();
+    if (!userMessage && audioChunksRef.current.length > 0) {
+      try {
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const formData = new FormData();
+        formData.append("audio", audioBlob, "recording.webm");
+        const activeQ = campaign.insight_criteria[currentQIndex];
+        formData.append("question", activeQ?.question || "");
+        const tRes = await fetch("/api/screen/transcribe", { method: "POST", body: formData });
+        const tData = await tRes.json();
+        if (tData.transcript) {
+          userMessage = tData.transcript;
+        }
+      } catch (err) {
+        console.warn("Transcribe on Done error:", err);
+      }
+    }
+
+    // Strip accidental speech recognition echo of system pleasantries
+    const cleanedMessage = userMessage
+      .replace(/^(understood[.,!]?\s*)?(thank you for (detailing|sharing|noting|clarifying)[^.!?]*[.!?]\s*)/i, "")
+      .replace(/^(i have captured your key points[^.!?]*[.!?]\s*)/i, "")
+      .trim();
+    if (cleanedMessage) {
+      userMessage = cleanedMessage;
+    }
+
+    if (!userMessage) {
+      alert("Please speak or type your answer before clicking Done.");
+      return;
+    }
+
+    if (isProcessing) return;
+    stopListening();
+    setInputText("");
+    const activeQuestion = campaign.insight_criteria[currentQIndex];
+
+    const updatedHistory = [
+      ...messages,
+      { role: "user" as const, text: userMessage },
+    ];
+    setMessages(updatedHistory);
+    setIsProcessing(true);
+
+    try {
+      const res = await fetch("/api/screen/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          domainCategory: campaign.domain_category,
+          audienceType: campaign.audience_type,
+          objective: campaign.objective,
+          agentPersona: campaign.agent_persona,
+          question: activeQuestion,
+          userInput: userMessage,
+          asrNormalizationMap: campaign.asr_normalization_map,
+          priorHistory: updatedHistory,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!data.is_valid) {
+        // Stay on same question and ask targeted follow-up
+        const followUpMsg = data.assistant_reply || data.aiResponseText || "Could you provide a few more details on that point?";
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "agent",
+            text: followUpMsg,
+            badge: "Clarification Requested",
+          },
+        ]);
+        speakText(followUpMsg);
+      } else {
+        // Validated & Digested: Record structured note with rubric points
+        const newNote: DigestedNote = {
+          questionId: activeQuestion.id,
+          insightCategory: activeQuestion.insight_category,
+          questionText: activeQuestion.question,
+          rawInput: userMessage,
+          normalizedInput: data.normalizedInput || userMessage,
+          appliedCorrections: data.appliedCorrections || [],
+          digestedSummary: data.digested_summary || "Validated response recorded.",
+          extractedEntities: data.extracted_entities || [],
+          sentimentFlag: data.sentiment_flag || "POSITIVE",
+          matchedPositiveSignals: data.matched_positive_signals || [],
+          matchedNegativeSignals: data.matched_negative_signals || [],
+          pointsAwarded: data.points_awarded ?? activeQuestion.maxPoints ?? 25,
+          maxPoints: activeQuestion.maxPoints ?? 25,
+          scoringExplanation: data.scoring_explanation,
+          isMandatory: activeQuestion.isMandatory !== false
+        };
+        const nextNotes = [...digestedNotes, newNote];
+        setDigestedNotes(nextNotes);
+
+        const nextIndex = currentQIndex + 1;
+        if (nextIndex < campaign.insight_criteria.length) {
+          const nextQ = campaign.insight_criteria[nextIndex];
+          const nextQuestionMsg = `Question ${nextIndex + 1} of ${campaign.insight_criteria.length}:\n\n**${nextQ.insight_category}**\n${nextQ.question}`;
+          setCurrentQIndex(nextIndex);
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "agent",
+              text: nextQuestionMsg,
+              badge: `Question ${nextIndex + 1}`,
+            },
+          ]);
+          // Speak ONLY the question text clearly
+          speakText(nextQ.question);
+        } else {
+          // Final Question Completed -> Compile Report
+          const closingMsg = `You have completed all screening questions. Compiling your executive report now...`;
+          setMessages((prev) => [
+            ...prev,
+            { role: "agent", text: closingMsg, badge: "Completed" },
+          ]);
+          speakText(closingMsg);
+          await compileAndRedirect(nextNotes);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const compileAndRedirect = async (finalNotes: DigestedNote[]) => {
+    setPhase("COMPILING");
+    const sessionId = `INTV-${Date.now().toString().slice(-6)}`;
+    const nowIso = new Date().toISOString();
+    try {
+      const res = await fetch("/api/report/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          campaign,
+          candidateName: participantName || undefined,
+          candidateEmail: participantEmail || undefined,
+          candidateRole: participantRole || undefined,
+          gatekeeperResponses: gatekeeperData,
+          gatekeeperPassed: true,
+          digestedTurns: finalNotes.map((n, idx) => ({
+            turnIndex: idx + 1,
+            ...n,
+            timestamp: new Date().toISOString(),
+          })),
+        }),
+      });
+
+      const report = await res.json();
+      if (typeof window !== "undefined") {
+        localStorage.setItem(`report_${sessionId}`, JSON.stringify(report));
+      }
+
+      setCompletedInterviewId(sessionId);
+      setCompletedTimestamp(nowIso);
+      setPhase("SUBMITTED");
+    } catch (e) {
+      console.error("Compilation error:", e);
+      setCompletedInterviewId(sessionId);
+      setCompletedTimestamp(nowIso);
+      setPhase("SUBMITTED");
+    }
+  };
+
+  if (phase === "SUBMITTED") {
+    return (
+      <div className="max-w-2xl mx-auto mt-12 glass-panel p-8 sm:p-10 rounded-3xl border border-emerald-500/30 text-center space-y-6 shadow-2xl">
+        <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
+          <CheckCircle2 className="w-8 h-8" />
+        </div>
+
+        <div className="space-y-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
+            Interview Submitted Successfully
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+            Thank you{participantName ? `, ${participantName}` : ""}!
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto leading-relaxed">
+            Your responses have been recorded and securely transmitted to the <strong>Administrator and Management Team</strong> for evaluation.
+          </p>
+        </div>
+
+        {/* Interview Details Card for Candidate Reference */}
+        <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800 text-left space-y-3">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-850 pb-2">
+            Interview Confirmation & Tracking Details
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <span className="text-slate-500 block text-[10px] uppercase font-semibold">Interview Reference ID</span>
+              <span className="text-indigo-300 font-mono font-bold text-sm">{completedInterviewId}</span>
+            </div>
+
+            <div>
+              <span className="text-slate-500 block text-[10px] uppercase font-semibold">Completed Timestamp</span>
+              <span className="text-slate-300">{new Date(completedTimestamp).toLocaleString()}</span>
+            </div>
+
+            <div>
+              <span className="text-slate-500 block text-[10px] uppercase font-semibold">Assessment Title</span>
+              <span className="text-slate-200 font-medium">{campaign.title}</span>
+            </div>
+
+            <div>
+              <span className="text-slate-500 block text-[10px] uppercase font-semibold">Interview Modality</span>
+              <span className="text-cyan-400 font-semibold uppercase">{modality} Interview</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Security & Confidentiality Notice */}
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-left flex items-start gap-3">
+          <ShieldCheck className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
+          <div className="text-xs text-slate-400 leading-relaxed">
+            <strong className="text-slate-200">Confidentiality Notice:</strong> Detailed diagnostic scores, rubric grading points, and full analytical reports are routed directly to authorized management reviewers and administrators. You may save your <strong>Interview Reference ID</strong> for future correspondence.
+          </div>
+        </div>
+
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(completedInterviewId);
+              alert("Interview Reference ID copied to clipboard!");
+            }}
+            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5"
+          >
+            <span>Copy Interview ID</span>
+          </button>
+
+          <Link
+            href="/owner/dashboard"
+            className="px-4 py-2.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition-colors flex items-center gap-1.5"
+          >
+            <span>Admin / Management Login</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === "DISQUALIFIED") {
+    return (
+      <div className="max-w-xl mx-auto mt-16 p-8 bg-slate-900 border border-amber-500/30 rounded-2xl shadow-lg text-center space-y-4">
+        <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto" />
+        <h2 className="text-xl font-bold text-white">
+          Screening Concluded
+        </h2>
+        <p className="text-sm text-slate-300">{disqualifyReason}</p>
+        <div className="pt-2">
+          <a href="/owner" className="inline-block px-5 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold hover:bg-slate-700">
+            Return to Owner Studio
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === "COMPILING") {
+    return (
+      <div className="max-w-xl mx-auto mt-20 p-10 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl text-center space-y-4">
+        <Loader2 className="w-10 h-10 text-indigo-400 animate-spin mx-auto" />
+        <h2 className="text-lg font-bold text-white">Compiling Analytical Insight Report...</h2>
+        <p className="text-xs text-slate-400">
+          Synthesizing rubric scorecards, category insights, and strategic roadmap.
+        </p>
+      </div>
+    );
+  }
+
+  if (phase === "GATEKEEPER") {
+    return (
+      <form onSubmit={handleGatekeeperSubmit} className="max-w-2xl mx-auto glass-panel p-6 sm:p-8 rounded-3xl space-y-6">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+              {campaign.domain_category} • {campaign.audience_type}
+            </span>
+            {participantName && (
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                <UserCheck className="w-3.5 h-3.5" /> {participantName}
+              </span>
+            )}
+          </div>
+          <h1 className="text-2xl font-bold text-white">{campaign.title}</h1>
+          <p className="text-xs text-slate-300 leading-relaxed">{campaign.objective}</p>
+        </div>
+
+        <div className="space-y-4 pt-2">
+          {campaign.stage_1_gatekeeper?.map((field) => (
+            <div key={field.id} className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+              <label className="text-xs font-medium text-slate-200 block">{field.label}</label>
+
+              {field.type === "select" && (
+                <select
+                  required
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white"
+                  value={gatekeeperData[field.id] || ""}
+                  onChange={(e) =>
+                    setGatekeeperData({
+                      ...gatekeeperData,
+                      [field.id]: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">Select an option...</option>
+                  {field.options?.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {field.type === "boolean" && (
+                <div className="flex items-center gap-3 pt-1">
+                  {[
+                    { label: "Yes", val: true },
+                    { label: "No", val: false },
+                  ].map((choice) => (
+                    <button
+                      type="button"
+                      key={choice.label}
+                      onClick={() =>
+                        setGatekeeperData({
+                          ...gatekeeperData,
+                          [field.id]: choice.val,
+                        })
+                      }
+                      className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                        gatekeeperData[field.id] === choice.val
+                          ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
+                          : "bg-slate-900 text-slate-400 border-slate-800 hover:text-white"
+                      }`}
+                    >
+                      {choice.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {field.type === "multi_select" && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {field.options?.map((opt) => {
+                    const selected: string[] = gatekeeperData[field.id] || [];
+                    const isChecked = selected.includes(opt);
+                    return (
+                      <button
+                        type="button"
+                        key={opt}
+                        onClick={() => {
+                          const next = isChecked
+                            ? selected.filter((item) => item !== opt)
+                            : [...selected, opt];
+                          setGatekeeperData({
+                            ...gatekeeperData,
+                            [field.id]: next,
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                          isChecked
+                            ? "bg-indigo-500/20 text-indigo-300 border-indigo-400"
+                            : "bg-slate-900 text-slate-400 border-slate-800 hover:text-white"
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(field.type === "numeric" || field.type === "regex_text") && (
+                <input
+                  required
+                  type={field.type === "numeric" ? "number" : "text"}
+                  placeholder={field.placeholder || ""}
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white"
+                  value={gatekeeperData[field.id] || ""}
+                  onChange={(e) =>
+                    setGatekeeperData({
+                      ...gatekeeperData,
+                      [field.id]: e.target.value,
+                    })
+                  }
+                />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Interview Modality Preference (Candidate Selection based on Link) */}
+        <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+              <span>Interview Modality Preference</span>
+              {modeParam && (
+                <span className="text-[10px] font-mono text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
+                  Pre-selected via link: {modeParam}
+                </span>
+              )}
+            </label>
+            <span className="text-[11px] text-slate-400">Choose how you'll respond</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setCandidatePreferredModality("VOICE");
+                setModality("VOICE");
+              }}
+              className={`p-3 rounded-xl border flex items-center justify-center gap-2 text-xs font-semibold transition-all ${
+                candidatePreferredModality === "VOICE"
+                  ? "bg-indigo-600/20 border-cyan-400 text-cyan-300 ring-1 ring-cyan-400 shadow-sm"
+                  : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+              }`}
+            >
+              <Mic className="w-4 h-4 text-cyan-400" />
+              <span>Voice Interview</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCandidatePreferredModality("TEXT");
+                setModality("TEXT");
+              }}
+              className={`p-3 rounded-xl border flex items-center justify-center gap-2 text-xs font-semibold transition-all ${
+                candidatePreferredModality === "TEXT"
+                  ? "bg-indigo-600/20 border-purple-400 text-purple-300 ring-1 ring-purple-400 shadow-sm"
+                  : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+              }`}
+            >
+              <MessageSquare className="w-4 h-4 text-purple-400" />
+              <span>Text Chat Interview</span>
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-400">
+            {candidatePreferredModality === "VOICE"
+              ? "Voice mode lets you speak your responses naturally while the AI listens and transcribes with domain term normalization."
+              : "Text mode lets you carefully type and review your answers before submitting each turn."}
+          </p>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-slate-900/50 border border-slate-800 flex items-start gap-3">
+          <input
+            type="checkbox"
+            id="tos"
+            required
+            checked={tosAccepted}
+            onChange={(e) => setTosAccepted(e.target.checked)}
+            className="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-indigo-500"
+          />
+          <label htmlFor="tos" className="text-xs text-slate-300 leading-normal cursor-pointer">
+            I consent to participating in this AI screening assessment and agree to structured diagnostic evaluation.
+          </label>
+        </div>
+
+        <button
+          type="submit"
+          disabled={!tosAccepted}
+          className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2"
+        >
+          <span>Continue to {candidatePreferredModality === "VOICE" ? "Voice Interview" : "Text Chat"}</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </form>
+    );
+  }
+
+  if (phase === "MODALITY") {
+    return (
+      <div className="max-w-lg mx-auto glass-panel p-8 rounded-3xl text-center space-y-6">
+        <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto">
+          <Sparkles className="w-6 h-6" />
+        </div>
+
+        <div className="space-y-1">
+          <h2 className="text-xl font-bold text-white">Eligibility Confirmed</h2>
+          <p className="text-xs text-slate-300">
+            You have {campaign.insight_criteria?.length || 4} questions (~5 minutes). Choose how you would like to complete this screening with {campaign.agent_persona.name}:
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <button
+            type="button"
+            onClick={() => startInterview("VOICE")}
+            className="p-5 border border-indigo-500/40 bg-slate-900/60 hover:bg-indigo-600/10 rounded-2xl flex flex-col items-center gap-2 transition-all group"
+          >
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center">
+              <Mic className="w-5 h-5" />
+            </div>
+            <div className="text-sm font-bold text-white">Voice Interview</div>
+            <div className="text-[11px] text-slate-400">Speak & listen live</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => startInterview("TEXT")}
+            className="p-5 border border-slate-800 bg-slate-900/60 hover:bg-slate-800/80 rounded-2xl flex flex-col items-center gap-2 transition-all group"
+          >
+            <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center">
+              <MessageSquare className="w-5 h-5" />
+            </div>
+            <div className="text-sm font-bold text-white">Text Chat</div>
+            <div className="text-[11px] text-slate-400">Type your responses</div>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const activeQuestion = campaign.insight_criteria[currentQIndex];
+  const isQuestionMandatory = activeQuestion?.isMandatory !== false;
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Main Conversational Panel */}
+      <div className={`space-y-4 ${showNotesSidebar ? "lg:col-span-2" : "lg:col-span-3"}`}>
+        <div className="glass-panel p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 border border-indigo-500/20">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xs font-bold text-white uppercase tracking-wider">
+                {campaign.agent_persona.name} • {campaign.title}
+              </h2>
+              <span
+                className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
+                  isQuestionMandatory
+                    ? "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                    : "bg-slate-800 text-slate-400 border border-slate-700"
+                }`}
+              >
+                {isQuestionMandatory ? "Mandatory" : "Optional"}
+              </span>
+              {activeQuestion?.maxPoints && (
+                <span className="text-[10px] text-amber-400 font-bold flex items-center gap-0.5">
+                  <Award className="w-3 h-3" /> {activeQuestion.maxPoints} pts
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-indigo-300 mt-0.5">
+              Question {currentQIndex + 1} of {campaign.insight_criteria.length} •{" "}
+              {activeQuestion?.insight_category}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {/* Live Modality Switcher Toggle */}
+            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+              <button
+                type="button"
+                onClick={() => setModality("TEXT")}
+                className={`px-2 py-1 rounded text-[10px] font-semibold flex items-center gap-1 transition-colors ${
+                  modality === "TEXT"
+                    ? "bg-purple-600/30 text-purple-300 border border-purple-500/40"
+                    : "text-slate-400 hover:text-white"
+                }`}
+                title="Switch to Text Chat"
+              >
+                <MessageSquare className="w-3 h-3" /> Text
+              </button>
+              <button
+                type="button"
+                onClick={() => setModality("VOICE")}
+                className={`px-2 py-1 rounded text-[10px] font-semibold flex items-center gap-1 transition-colors ${
+                  modality === "VOICE"
+                    ? "bg-cyan-600/30 text-cyan-300 border border-cyan-500/40"
+                    : "text-slate-400 hover:text-white"
+                }`}
+                title="Switch to Voice Interview"
+              >
+                <Mic className="w-3 h-3" /> Voice
+              </button>
+            </div>
+
+            {!isQuestionMandatory && (
+              <button
+                type="button"
+                onClick={handleSkipQuestion}
+                disabled={isProcessing}
+                className="text-xs px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-400 hover:text-amber-300 hover:border-amber-500/40 flex items-center gap-1 transition-colors"
+              >
+                <FastForward className="w-3.5 h-3.5" /> Skip Optional
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowNotesSidebar(!showNotesSidebar)}
+              className="text-xs px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white"
+            >
+              {showNotesSidebar ? "Hide Live Notes" : "Show Live Notes"}
+            </button>
+          </div>
+        </div>
+
+        {/* INTERVIEW PROGRESS STEPPER (Always shows current question and total questions) */}
+        <div className="glass-panel p-4 rounded-2xl border border-slate-800 bg-slate-900/90 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between text-xs font-semibold">
+            <div className="flex items-center gap-2">
+              <span className="text-white font-bold">
+                Question {currentQIndex + 1} of {campaign.insight_criteria.length}
+              </span>
+              <span className="text-slate-400">•</span>
+              <span className="text-indigo-400 font-medium">
+                {activeQuestion?.insight_category}
+              </span>
+            </div>
+            <span className="text-amber-400 font-mono text-[11px]">
+              Progress: {Math.round(((currentQIndex) / campaign.insight_criteria.length) * 100)}% Completed
+            </span>
+          </div>
+
+          {/* Progress Bar Track */}
+          <div className="w-full h-2 rounded-full bg-slate-950 border border-slate-800 overflow-hidden flex">
+            <div
+              className="h-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-500"
+              style={{
+                width: `${((currentQIndex + 1) / campaign.insight_criteria.length) * 100}%`,
+              }}
+            />
+          </div>
+
+          {/* Interactive Question Step Pills */}
+          <div className="flex items-center gap-1.5 pt-1 overflow-x-auto">
+            {campaign.insight_criteria.map((q, idx) => {
+              const isDone = idx < currentQIndex;
+              const isCurrent = idx === currentQIndex;
+              return (
+                <div
+                  key={q.id || idx}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition-all ${
+                    isDone
+                      ? "bg-emerald-950/40 text-emerald-300 border-emerald-500/40"
+                      : isCurrent
+                      ? "bg-indigo-950/80 text-white border-indigo-400 ring-1 ring-indigo-400"
+                      : "bg-slate-950/40 text-slate-500 border-slate-800"
+                  }`}
+                >
+                  <span>Q{idx + 1}</span>
+                  {isDone ? (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                  ) : isCurrent ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                  ) : null}
+                  <span className="hidden sm:inline font-normal truncate max-w-[90px]">
+                    {q.insight_category}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* PROMINENT ON-SCREEN QUESTION BANNER (Spoken by AI & Always Visible) */}
+        <div className="glass-panel p-5 rounded-3xl border border-indigo-500/30 bg-slate-900/90 shadow-xl space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-400" />
+              Active Question • {activeQuestion?.insight_category}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => speakText(`Regarding ${activeQuestion?.insight_category}: ${activeQuestion?.question}`)}
+                className="px-2.5 py-1 rounded-lg bg-indigo-950/60 border border-indigo-500/40 text-indigo-300 hover:text-white text-xs flex items-center gap-1.5 transition-colors"
+                title="Re-play spoken question audio"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-cyan-400" /> Re-play Audio
+              </button>
+            </div>
+          </div>
+          <h1 className="text-base sm:text-lg font-bold text-white leading-snug">
+            "{activeQuestion?.question}"
+          </h1>
+          {activeQuestion?.scoringRubric && (
+            <div className="text-[11px] text-slate-400">
+              <strong className="text-amber-400">Target Criteria:</strong> {activeQuestion.scoringRubric.fullCreditCriteria}
+            </div>
+          )}
+        </div>
+
+        {/* VOICE INTERVIEW INTERACTIVE PODIUM */}
+        {modality === "VOICE" && (
+          <div className="glass-panel p-5 rounded-3xl border border-cyan-500/30 bg-slate-950/80 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className={`w-3 h-3 rounded-full ${isAudioConnecting ? "bg-amber-400 animate-spin" : isListening ? "bg-rose-500 animate-ping" : "bg-cyan-500"}`} />
+                <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                  {isAudioConnecting
+                    ? "Connecting to Microphone..."
+                    : isListening
+                    ? `Recording Active (${recordingSeconds}s)`
+                    : "Microphone Paused"}
+                </span>
+                {isListening && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse">
+                    LIVE
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-slate-400">
+                Talk your answer; system will type it live below. Click <strong>Done</strong> when finished.
+              </span>
+            </div>
+
+            {/* Error or Help Banner if permission denied */}
+            {micErrorMsg && (
+              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p>{micErrorMsg}</p>
+                  <p className="text-[11px] text-slate-400">
+                    💡 Tip: Click the microphone lock icon in your browser address bar to allow access, or you can type directly into the answer box below.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Live Populated Answer Container */}
+            <div className={`p-4 rounded-2xl bg-slate-900/90 border transition-all min-h-[110px] space-y-2 ${isListening ? "border-cyan-500/80 shadow-md shadow-cyan-950/30" : "border-slate-800"}`}>
+              <div className="text-[11px] uppercase font-bold text-slate-400 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-cyan-300">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                  Your Answer (System Typed Live from Speech):
+                </span>
+                {inputText && (
+                  <button
+                    type="button"
+                    onClick={() => setInputText("")}
+                    className="text-[10px] text-slate-500 hover:text-rose-400"
+                  >
+                    Clear Text
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={3}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                className="w-full bg-transparent text-sm text-white font-medium focus:outline-none resize-none leading-relaxed"
+                placeholder={isListening ? "Listening... start talking and the system will type your answer here..." : "Click 'Start Speaking' or talk into your microphone..."}
+              />
+              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-800/60">
+                <span>{inputText.trim() ? `${inputText.trim().split(/\s+/).length} words typed` : "Waiting for speech..."}</span>
+                <span className="text-slate-400">You can also edit or touch up typed words anytime</span>
+              </div>
+            </div>
+
+            {/* Voice Control Buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={toggleListening}
+                className={`px-4 py-2.5 rounded-xl border flex items-center gap-2 text-xs font-semibold transition-all ${
+                  isListening
+                    ? "bg-rose-950/60 border-rose-500 text-rose-300 animate-pulse shadow-md shadow-rose-900/20"
+                    : "bg-cyan-950/40 border-cyan-600 text-cyan-300 hover:bg-cyan-900/50"
+                }`}
+              >
+                {isListening ? <Mic className="w-4 h-4 text-rose-400" /> : <MicOff className="w-4 h-4 text-cyan-400" />}
+                <span>{isListening ? "Pause Microphone" : "Start Speaking (Mic)"}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={handleSendTurn}
+                className="px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-900/30 flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {currentQIndex === campaign.insight_criteria.length - 1
+                    ? "✓ Done & Finish Interview (Generate Report)"
+                    : `✓ Done with Question ${currentQIndex + 1} (Next Question)`}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="glass-panel rounded-3xl p-4 sm:p-6 min-h-[280px] max-h-[380px] overflow-y-auto space-y-4">
+          {messages.map((m, i) => (
+            <div
+              key={i}
+              className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
+            >
+              {m.badge && (
+                <span className="text-[10px] font-mono mb-1 px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  {m.badge}
+                </span>
+              )}
+              <div
+                className={`max-w-[85%] px-4 py-3 rounded-2xl text-xs sm:text-sm whitespace-pre-line ${
+                  m.role === "user"
+                    ? "bg-indigo-600 text-white rounded-tr-none shadow-md shadow-indigo-600/20"
+                    : "bg-slate-900/90 border border-slate-800 text-slate-100 rounded-tl-none"
+                }`}
+              >
+                {m.text}
+              </div>
+            </div>
+          ))}
+
+          {isProcessing && (
+            <div className="flex items-center gap-2 text-xs text-indigo-400 pl-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Validating and grading your answer against rubrics...</span>
+            </div>
+          )}
+
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* CANDIDATE'S PREVIOUS SUBMITTED ANSWERS FOR FULL REFERENCE & PROGRESS */}
+        {digestedNotes.length > 0 && (
+          <div className="glass-panel p-4 rounded-2xl border border-slate-800 bg-slate-950/60 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <span>Your Submitted Answers for Reference ({digestedNotes.length} completed)</span>
+              </span>
+              <span className="text-[11px] text-slate-400 font-mono">
+                {digestedNotes.length} of {campaign.insight_criteria.length} recorded
+              </span>
+            </div>
+
+            <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+              {digestedNotes.map((note, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-xl bg-slate-900/80 border border-slate-800/80 space-y-1 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-indigo-300">
+                      Q{idx + 1} • {note.insightCategory}
+                    </span>
+                    <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                      +{note.pointsAwarded ?? 25} pts
+                    </span>
+                  </div>
+                  <div className="text-slate-400 font-medium">"{note.questionText}"</div>
+                  <div className="text-slate-200 bg-slate-950/60 p-2 rounded-lg border border-slate-800/60 leading-relaxed">
+                    <strong className="text-cyan-400">Your Answer:</strong> "{note.rawInput}"
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {modality === "TEXT" && (
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              placeholder="Type your answer..."
+              className="flex-1 p-3 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white focus:outline-none focus:border-indigo-500"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleSendTurn()}
+            />
+            <button
+              type="button"
+              disabled={isProcessing || !inputText.trim()}
+              onClick={handleSendTurn}
+              className="p-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-xl shadow-md transition-all shrink-0"
+              title="Submit typed answer"
+            >
+              <Send className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Live Digested Notes Sidebar with Rubric Points */}
+      {showNotesSidebar && (
+        <div className="glass-panel rounded-3xl p-5 space-y-4 max-h-[600px] overflow-y-auto border border-slate-800">
+          <div className="border-b border-slate-800 pb-3">
+            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-indigo-400" />
+              <span>Live Digested Insights & Points</span>
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Structured summaries and rubric scorecards recorded in real time.
+            </p>
+          </div>
+
+          {digestedNotes.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-500 italic">
+              Waiting for first validated response...
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {digestedNotes.map((note, idx) => (
+                <div key={idx} className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-indigo-300">{note.insightCategory}</span>
+                    <div className="flex items-center gap-1.5">
+                      {note.pointsAwarded !== undefined && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                          +{note.pointsAwarded}/{note.maxPoints || 25} pts
+                        </span>
+                      )}
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                          note.sentimentFlag === "POSITIVE"
+                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                            : note.sentimentFlag === "NEGATIVE_RISK"
+                            ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                            : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                        }`}
+                      >
+                        {note.sentimentFlag}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">{note.digestedSummary}</p>
+                  {note.scoringExplanation && (
+                    <div className="text-[11px] text-slate-400 italic">
+                      Rubric: {note.scoringExplanation}
+                    </div>
+                  )}
+                  {note.extractedEntities?.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {note.extractedEntities.map((ent, i) => (
+                        <span key={i} className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                          {ent}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

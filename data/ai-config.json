@@ -1,0 +1,12 @@
+{
+  "selectedModelId": "gemini-2.5-flash",
+  "apiKeys": {
+    "google": "",
+    "openai": "sk-proj-test123456789",
+    "anthropic": "",
+    "groq": "",
+    "ollamaBaseUrl": "http://localhost:11434"
+  },
+  "temperature": 0.2,
+  "updatedAt": "2026-11-27T16:26:30.336Z"
+}

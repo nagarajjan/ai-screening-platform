@@ -1,0 +1,134 @@
+{
+  "campaign": {
+    "campaign_id": "camp_b2b_customer_feedback",
+    "slug": "enterprise-customer-survey",
+    "domain_category": "Customer Discovery & Product Feedback",
+    "audience_type": "Enterprise SaaS Customers & Buyers",
+    "title": "B2B SaaS Customer Satisfaction, NPS & Product Feedback Survey",
+    "objective": "Assess customer satisfaction, evaluate net promoter score (NPS), measure feature adoption depth, identify expansion opportunities, and uncover churn risk signals across active enterprise accounts.",
+    "audience_background": "Authorized account owners, IT administrators, and daily champions at active enterprise organizations with 10+ licensed seats.",
+    "agent_persona": {
+      "name": "Jordan (Customer Experience AI)",
+      "tone": "Consultative, respectful, appreciative, and solution-oriented",
+      "greeting": "Welcome! I am Jordan from the Customer Success and Product Experience team. Thank you for being a valued enterprise customer. I will conduct a short 4-minute diagnostic survey to review your team's experience and feature priorities."
+    },
+    "stage_1_gatekeeper": [
+      {
+        "id": "tenure_months",
+        "label": "How long has your organization been using our platform?",
+        "type": "select",
+        "options": ["Less than 30 days", "1 - 6 months", "6 - 12 months", "1+ years"],
+        "hard_stop": false
+      },
+      {
+        "id": "active_user_status",
+        "label": "Are you or your team actively deploying or using the platform?",
+        "type": "boolean",
+        "hard_stop": true,
+        "disqualify_reason": "This survey is designated for organizations actively using the platform."
+      },
+      {
+        "id": "licensed_seats",
+        "label": "Approximate number of active team seats deployed",
+        "type": "numeric",
+        "placeholder": "e.g. 25"
+      }
+    ],
+    "insight_criteria": [
+      {
+        "id": "cs_q1_satisfaction",
+        "insight_category": "Overall Value & Net Promoter Score (NPS)",
+        "question": "On a scale of 0 to 10, how likely are you to recommend our platform to a peer in your industry, and what is the primary reason behind your score?",
+        "validation_rule": "Participant must state a numerical score (0-10) and provide at least one concrete justification.",
+        "positive_signals": [
+          "Promoter score (9 or 10) citing massive time savings or reliability",
+          "Mentions platform has become indispensable to team operations"
+        ],
+        "negative_signals": [
+          "Detractor score (0-6) citing stability issues, missing integrations, or poor onboarding",
+          "Severe dissatisfaction with customer support response times"
+        ],
+        "is_mandatory": true,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Gives 9-10 rating with deep explanation of high-leverage ROI.",
+          "partial_credit": "15 pts: Gives 7-8 rating with constructive feedback on areas for improvement.",
+          "zero_credit": "5-10 pts: Gives detractor rating (0-6) with critical friction points to resolve."
+        }
+      },
+      {
+        "id": "cs_q2_feature_depth",
+        "insight_category": "Feature Utilization & Workflow Impact",
+        "question": "Which specific capabilities or integrations deliver the highest daily value to your team, and which feature has fallen short of your expectations?",
+        "validation_rule": "Must name at least one high-value feature AND one area of improvement or missing capability.",
+        "positive_signals": [
+          "High usage of advanced workflows and API webhooks",
+          "Constructive product requests rather than frustration",
+          "Integration with core enterprise tools"
+        ],
+        "negative_signals": [
+          "Under-utilizing platform features due to confusing UI",
+          "Critical features failing or requiring manual workarounds"
+        ],
+        "is_mandatory": true,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Clearly details top feature value and articulates high-value feature enhancement request.",
+          "partial_credit": "15 pts: Mentions top feature but gives vague feedback on shortcomings.",
+          "zero_credit": "0 pts: Off-topic or skipped."
+        }
+      },
+      {
+        "id": "cs_q3_support_roi",
+        "insight_category": "Support Quality & ROI Realization",
+        "question": "How satisfied are you with customer support responsiveness and technical onboarding, and has the platform delivered the business ROI promised during sales?",
+        "validation_rule": "Must evaluate customer support responsiveness AND state whether business ROI has been realized.",
+        "positive_signals": [
+          "Praise for dedicated customer success manager and rapid ticket resolution",
+          "Confirmed ROI through measurable productivity boost"
+        ],
+        "negative_signals": [
+          "Frustration with slow support tickets or unresolved technical bugs",
+          "Unclear ROI after months of licensing"
+        ],
+        "is_mandatory": false,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Strong satisfaction with support SLA and quantifiable ROI validated.",
+          "partial_credit": "15 pts: Moderate satisfaction with minor support delays.",
+          "zero_credit": "0 pts: Severe support dissatisfaction or negative ROI."
+        }
+      },
+      {
+        "id": "cs_q4_renewal_expansion",
+        "insight_category": "Renewal Outlook & Account Expansion",
+        "question": "Looking ahead to your upcoming renewal, do you anticipate maintaining, expanding, or decreasing your team's license seats?",
+        "validation_rule": "Must indicate future renewal intent (expand, renew as is, or downsize/churn risk).",
+        "positive_signals": [
+          "Planning to expand seat count by 20% or add additional departments",
+          "Interest in enterprise add-ons or advanced analytics tier"
+        ],
+        "negative_signals": [
+          "At risk of non-renewal or considering competitor migration",
+          "Budget freeze forcing seat reduction"
+        ],
+        "is_mandatory": true,
+        "max_points": 25,
+        "scoring_rubric": {
+          "full_credit": "25 pts: Explicit commitment to expand license count or add departments.",
+          "partial_credit": "18 pts: Stable renewal commitment at current seat tier.",
+          "zero_credit": "0 pts: Imminent churn risk or non-renewal threat."
+        }
+      }
+    ],
+    "asr_normalization_map": {
+      "nps": "NPS (Net Promoter Score)",
+      "csat": "CSAT (Customer Satisfaction)",
+      "sla": "SLA (Service Level Agreement)",
+      "roi": "ROI",
+      "csm": "CSM (Customer Success Manager)",
+      "sso": "SSO",
+      "api": "API"
+    }
+  }
+}

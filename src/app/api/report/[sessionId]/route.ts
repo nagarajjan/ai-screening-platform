@@ -1,0 +1,202 @@
+import { NextResponse } from 'next/server';
+import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId } from '@/lib/db';
+import fs from 'fs';
+import path from 'path';
+
+export async function GET(req: Request, { params }: { params: Promise<{ sessionId: string }> | { sessionId: string } }) {
+  try {
+    const resolvedParams = await params;
+    const sessionId = resolvedParams.sessionId;
+
+    // Check seed files directly if matching sample-leader-001
+    if (sessionId === 'sample-leader-001') {
+      try {
+        const seedPath = path.join(process.cwd(), 'data', 'seeds', 'ai-adoption-leader.json');
+        if (fs.existsSync(seedPath)) {
+          const raw = fs.readFileSync(seedPath, 'utf-8');
+          const seed = JSON.parse(raw);
+          const sample = seed.sample_completed_report;
+          const camp = seed.campaign;
+
+          return NextResponse.json({
+            sessionId: sample.session_id,
+            candidate_name: sample.candidate_name || "Nagarajan",
+            generatedAt: new Date().toISOString(),
+            campaignMeta: {
+              title: camp.title,
+              domainCategory: camp.domain_category,
+              audienceType: camp.audience_type,
+            },
+            gatekeeperSummary: {
+              passed: true,
+              disqualifyReason: null,
+              responses: {
+                region_eligibility: "Singapore / APAC",
+                leadership_tenure: true,
+                work_mode: ["Full-Time / Direct", "Hybrid"],
+                comp_expectation: 185000
+              },
+            },
+            verdict_status: sample.status || "HIGHLY_QUALIFIED",
+            overall_score: sample.overall_score || 91,
+            totalPointsEarned: sample.totalPointsEarned ?? 94,
+            totalPointsPossible: sample.totalPointsPossible ?? 100,
+            pointsPercentage: sample.pointsPercentage ?? 94,
+            questionScorecards: sample.questionScorecards || [
+              {
+                questionId: "q1",
+                category: "Enterprise Vision & Change Leadership",
+                questionText: "How do you bridge the gap between technical AI capabilities and frontline adoption?",
+                isMandatory: true,
+                maxPoints: 25,
+                pointsAwarded: 24,
+                rubricEvaluation: "Detailed 9-year banking transformation background pairing engineers directly with frontline analysts.",
+                scoringExplanation: "Exceptional alignment with change leadership criteria (+24/25 pts)."
+              },
+              {
+                questionId: "q2",
+                category: "Pilot-to-Production Execution & ROI",
+                questionText: "Walk me through a flagship AI initiative from experimentation to production. How did you prove ROI?",
+                isMandatory: true,
+                maxPoints: 25,
+                pointsAwarded: 25,
+                rubricEvaluation: "Proved 75% turnaround reduction in AML/KYC with weekly prompt coaching.",
+                scoringExplanation: "Full credit: Quantified operational ROI and mitigated employee displacement fears (+25/25 pts)."
+              },
+              {
+                questionId: "q3",
+                category: "Governance, Risk & Speed Balance",
+                questionText: "How have you structured AI governance and risk frameworks while staying compliant?",
+                isMandatory: true,
+                maxPoints: 25,
+                pointsAwarded: 22,
+                rubricEvaluation: "Parallel InfoSec/Legal embedding during sprint 0 with human-in-the-loop controls.",
+                scoringExplanation: "Strong governance design; minor voice phrasing ambiguity noted for panel follow-up (+22/25 pts)."
+              },
+              {
+                questionId: "q4",
+                category: "AI Quality, Evaluation & Operating Model",
+                questionText: "How do you institutionalize AI quality practices like SME evaluation datasets and hallucination thresholds?",
+                isMandatory: true,
+                maxPoints: 25,
+                pointsAwarded: 23,
+                rubricEvaluation: "Curated 80 compliance golden edge-cases, blind UAT rubrics, and 98% accuracy thresholds.",
+                scoringExplanation: "Rigorous quality gates and observability rubrics (+23/25 pts)."
+              }
+            ],
+            executive_summary: sample.executive_summary,
+            positive_indicators: sample.positive_indicators,
+            negative_indicators_and_gaps: sample.negative_indicators_and_gaps,
+            category_insights: sample.category_insights,
+            strategic_options: sample.strategic_options,
+            progressive_roadmap: sample.progressive_roadmap,
+            annotatedTranscript: sample.annotatedTranscript || []
+          });
+        }
+      } catch (e) {
+        console.warn("Failed reading sample-leader-001 seed:", e);
+      }
+    }
+
+    const report = getReportBySessionId(sessionId);
+    const session = getSessionById(sessionId);
+    const campaignSlug = session?.campaignSlug || report?.campaignSlug;
+    const campaign = campaignSlug ? getCampaignBySlug(campaignSlug) : null;
+    const turns = getTranscriptTurns(sessionId);
+
+    if (!report && !session) {
+      return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+    }
+
+    // Convert internal report schema to unified frontend schema
+    return NextResponse.json({
+      sessionId,
+      candidate_name: report?.candidateName || session?.participantName || "Participant",
+      generatedAt: report?.createdAt || session?.completedAt || new Date().toISOString(),
+      campaignMeta: {
+        title: campaign?.title || (campaignSlug ? campaignSlug.replace(/-/g, ' ').toUpperCase() : "Screening Campaign"),
+        domainCategory: campaign?.domainCategory || "Enterprise Evaluation",
+        audienceType: campaign?.targetAudienceType || "Participants",
+      },
+      gatekeeperSummary: {
+        passed: report ? report.overallStatus !== "DISQUALIFIED" : true,
+        disqualifyReason: session?.disqualificationReason || null,
+        responses: session?.stage1Answers || {},
+      },
+      verdict_status: report?.overallStatus || "QUALIFIED",
+      overall_score: report?.overallScore || 85,
+      totalPointsEarned: report?.totalPointsEarned,
+      totalPointsPossible: report?.totalPointsPossible,
+      pointsPercentage: report?.pointsPercentage,
+      questionScorecards: report?.questionScorecards || [],
+      executive_summary: report?.executiveSynthesis || "Executive diagnostic assessment.",
+      positive_indicators: (report?.positiveIndicators || []).map(p => ({
+        title: p.indicator,
+        evidence: p.evidence,
+        category: p.category
+      })),
+      negative_indicators_and_gaps: (report?.negativeIndicators || []).map(n => ({
+        title: n.indicator,
+        detail: n.evidence,
+        severity: n.riskLevel === "HIGH" ? "HIGH" : "MODERATE"
+      })),
+      category_insights: (report?.categoryBreakdowns || []).map(c => ({
+        category: c.category,
+        score: c.score,
+        risk_or_confidence_label: c.status,
+        digested_narrative: c.digestedSummary,
+        key_entities_and_metrics: Object.values(c.extractedEntities || {})
+      })),
+      strategic_options: [
+        {
+          option_label: report?.strategicRecommendations.optionA.title || "Option A",
+          fit_tag: "Best Fit",
+          rationale: report?.strategicRecommendations.optionA.description || "",
+          recommended_actions: ["Proceed to next phase"]
+        },
+        {
+          option_label: report?.strategicRecommendations.optionB.title || "Option B",
+          fit_tag: "Conditional",
+          rationale: report?.strategicRecommendations.optionB.description || "",
+          recommended_actions: ["Targeted verification"]
+        },
+        {
+          option_label: report?.strategicRecommendations.optionC.title || "Option C",
+          fit_tag: "Alternative",
+          rationale: report?.strategicRecommendations.optionC.description || "",
+          recommended_actions: ["Escalate or hold"]
+        }
+      ],
+      progressive_roadmap: [
+        {
+          phase: "Immediate Action",
+          timeframe: "24-48 Hours",
+          objectives: report?.progressiveRoadmap.immediateAction || []
+        },
+        {
+          phase: "Short-Term Follow-Up",
+          timeframe: "1-2 Weeks",
+          objectives: report?.progressiveRoadmap.shortTermFollowUp || []
+        },
+        {
+          phase: "Long-Term Monitoring",
+          timeframe: "30-90 Days",
+          objectives: report?.progressiveRoadmap.longTermMonitoring || []
+        }
+      ],
+      annotatedTranscript: turns.map((t, i) => ({
+        turnIndex: i + 1,
+        insightCategory: t.category,
+        questionText: t.questionText,
+        rawInput: t.rawParticipantInput,
+        normalizedInput: t.normalizedParticipantInput,
+        appliedCorrections: t.isNormalized ? [{ from: "term", to: "canonical" }] : [],
+        digestedSummary: t.aiDigestedSummary,
+        sentimentFlag: t.sentimentFlag,
+        timestamp: t.timestamp
+      }))
+    });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

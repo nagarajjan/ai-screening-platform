@@ -1,0 +1,245 @@
+export type DomainCategory =
+  | 'Executive & Leadership Talent Screening'
+  | 'Candidate Technical & Behavioral Interview'
+  | 'Product Development / Design Thinking Survey'
+  | 'Customer Discovery & Product Feedback'
+  | 'Healthcare / ADR Screening'
+  | 'Financial Compliance & Risk Audit'
+  | 'Legal Intake'
+  | 'Custom Category';
+
+export type UseCaseType =
+  | 'CANDIDATE_INTERVIEW'
+  | 'DESIGN_THINKING_SURVEY'
+  | 'PRODUCT_CUSTOMER_SURVEY'
+  | 'COMPLIANCE_DIAGNOSTIC'
+  | 'CUSTOM';
+
+export interface AgentPersona {
+  name: string;
+  tone: string;
+  greeting: string;
+}
+
+export interface GatekeeperHardStop {
+  operator: 'equals' | 'not_equals' | 'includes' | 'not_includes' | 'greater_than' | 'less_than' | 'matches_regex';
+  value: any;
+  disqualificationReason: string;
+}
+
+export interface GatekeeperQuestion {
+  id: string;
+  question: string;
+  type: 'dropdown' | 'multi_select' | 'boolean' | 'regex_text' | 'numeric';
+  options?: string[];
+  placeholder?: string;
+  required: boolean;
+  hardStop?: GatekeeperHardStop;
+}
+
+export interface AudienceBackgroundDetails {
+  inclusionRules: string[];
+  exclusionRules: string[];
+  demographics: string;
+  eligibilityConstraints: string;
+}
+
+export interface ScoringRubric {
+  fullCreditCriteria: string;
+  partialCreditCriteria: string;
+  zeroCreditCriteria: string;
+}
+
+export interface ScreeningQuestion {
+  id: string;
+  category: string;
+  questionText: string;
+  validationRule: string; // What makes an answer complete before moving on
+  positiveSignals: string[];
+  negativeSignals: string[];
+  followUpHint?: string;
+  isMandatory?: boolean; // Optional vs. Mandatory question
+  maxPoints?: number; // Configurable grading points (e.g. 10, 20, 25)
+  scoringRubric?: ScoringRubric;
+}
+
+export interface DescriptionContext {
+  type: 'job_description' | 'product_spec' | 'design_thinking_brief' | 'survey_context';
+  title?: string;
+  text: string;
+  fileName?: string;
+  uploadedAt?: string;
+}
+
+export interface ParticipantRosterItem {
+  id: string;
+  name: string;
+  email: string;
+  roleOrCompany?: string;
+  status: 'INVITED' | 'COMPLETED' | 'PENDING';
+  inviteToken?: string;
+  inviteUrl?: string;
+}
+
+export interface Campaign {
+  id: string;
+  slug: string;
+  title: string;
+  domainCategory: DomainCategory | string;
+  customCategory?: string;
+  useCaseType?: UseCaseType;
+  allowedModalities?: 'BOTH' | 'VOICE_ONLY' | 'TEXT_ONLY';
+  defaultModality?: 'VOICE' | 'TEXT';
+  screeningObjective: string;
+  agentPersona: AgentPersona;
+  targetAudienceType: string;
+  audienceBackgroundDetails: AudienceBackgroundDetails;
+  gatekeeperQuestions: GatekeeperQuestion[];
+  insightCategories: string[];
+  questions: ScreeningQuestion[];
+  asrNormalizationMap: Record<string, string>;
+  descriptionContext?: DescriptionContext;
+  participantRoster?: ParticipantRosterItem[];
+  totalMaxPoints?: number;
+  status: 'active' | 'draft' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Session {
+  id: string;
+  campaignSlug: string;
+  participantName?: string;
+  participantEmail?: string;
+  participantRole?: string;
+  modality: 'voice' | 'text';
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'DISQUALIFIED';
+  disqualificationReason?: string;
+  stage1Answers: Record<string, any>;
+  currentQuestionIndex: number;
+  createdAt: string;
+  completedAt?: string;
+}
+
+export type SentimentFlag = 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE_RISK' | 'NEEDS_VERIFICATION';
+
+export interface TranscriptTurn {
+  id: string;
+  sessionId: string;
+  questionId: string;
+  questionIndex: number;
+  questionText: string;
+  category: string;
+  rawParticipantInput: string;
+  normalizedParticipantInput: string;
+  isNormalized: boolean;
+  aiDigestedSummary: string;
+  aiResponseText: string;
+  isValid: boolean;
+  retryCount: number;
+  sentimentFlag: SentimentFlag;
+  extractedEntities: Record<string, any>;
+  matchedSignals: {
+    positive: string[];
+    negative: string[];
+  };
+  pointsAwarded?: number;
+  maxPoints?: number;
+  scoringExplanation?: string;
+  timestamp: string;
+}
+
+export type OverallStatus =
+  | 'QUALIFIED / LOW RISK'
+  | 'CONDITIONAL / MODERATE RISK'
+  | 'HIGH RISK / ESCALATE'
+  | 'DISQUALIFIED'
+  | 'HIGHLY_QUALIFIED';
+
+export interface PositiveIndicator {
+  category: string;
+  indicator: string;
+  evidence: string;
+  confidence: number; // 0-100
+}
+
+export interface NegativeIndicator {
+  category: string;
+  indicator: string;
+  evidence: string;
+  riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | 'VERIFY_ASR';
+}
+
+export interface CategoryBreakdown {
+  category: string;
+  score: number; // 0-100
+  status: 'STRONG' | 'ADEQUATE' | 'DEFICIENT' | 'FLAGGED';
+  digestedSummary: string;
+  extractedEntities: Record<string, any>;
+  riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
+  confidenceLevel: number;
+  pointsEarned?: number;
+  pointsPossible?: number;
+}
+
+export interface DecisionOption {
+  title: string;
+  description: string;
+  tradeOffs: string;
+  suitability: string;
+}
+
+export interface StrategicRecommendations {
+  optionA: DecisionOption;
+  optionB: DecisionOption;
+  optionC: DecisionOption;
+  recommendedOption: 'Option A' | 'Option B' | 'Option C';
+}
+
+export interface ProgressiveRoadmap {
+  immediateAction: string[];
+  shortTermFollowUp: string[];
+  longTermMonitoring: string[];
+}
+
+export interface GatekeeperSummaryItem {
+  questionId: string;
+  question: string;
+  answer: any;
+  passed: boolean;
+  flag?: string;
+}
+
+export interface QuestionScorecard {
+  questionId: string;
+  category: string;
+  questionText: string;
+  isMandatory: boolean;
+  maxPoints: number;
+  pointsAwarded: number;
+  rubricEvaluation: string;
+  scoringExplanation?: string;
+}
+
+export interface ScreeningReport {
+  id: string;
+  sessionId: string;
+  campaignSlug: string;
+  candidateName?: string;
+  overallStatus: OverallStatus;
+  overallScore: number; // 0-100 (AI Qualitative Rating)
+  totalPointsEarned?: number; // Point-based grading
+  totalPointsPossible?: number;
+  pointsPercentage?: number;
+  mandatoryQuestionsCompleted?: number;
+  mandatoryQuestionsTotal?: number;
+  questionScorecards?: QuestionScorecard[];
+  executiveSynthesis: string;
+  gatekeeperSummary: GatekeeperSummaryItem[];
+  positiveIndicators: PositiveIndicator[];
+  negativeIndicators: NegativeIndicator[];
+  categoryBreakdowns: CategoryBreakdown[];
+  strategicRecommendations: StrategicRecommendations;
+  progressiveRoadmap: ProgressiveRoadmap;
+  createdAt: string;
+}

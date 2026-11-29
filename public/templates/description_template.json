@@ -1,0 +1,24 @@
+{
+  "type": "job_description",
+  "title": "Principal AI & Product Architecture Lead",
+  "department": "Enterprise Product & Platform Engineering",
+  "target_audience": "Senior Engineering & Product Candidates",
+  "overview": "We are seeking a high-caliber Principal AI & Product Architecture Lead to orchestrate cross-functional generative AI products, design thinking discovery with enterprise customers, and enforce strict production governance.",
+  "key_responsibilities": [
+    "Lead design thinking discovery and user research sessions with enterprise pilot customers.",
+    "Architect resilient retrieval-augmented generation (RAG) and evaluation pipelines with golden datasets.",
+    "Partner with Legal, InfoSec, and Business Heads to balance velocity with SOC 2 / HIPAA compliance.",
+    "Define quantitative adoption, turnaround compression, and gross margin impact metrics."
+  ],
+  "mandatory_prerequisites": [
+    "7+ years leading software engineering or product architecture teams.",
+    "Hands-on production deployment of LLM / AI agents under regulatory constraints.",
+    "Demonstrated cross-functional stakeholder leadership across engineering and C-suite."
+  ],
+  "desired_competencies": [
+    "Design Thinking & User Empathy",
+    "Technical Architecture Trade-offs (Latency vs Cost vs Freshness)",
+    "Governance, Guardrails & Parallel InfoSec Reviews",
+    "Evaluation Rigor (Golden Datasets & Blind UAT)"
+  ]
+}
