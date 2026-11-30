@@ -66,6 +66,24 @@ The platform is 100% domain-agnostic. You can create screening campaigns for:
 
 ---
 
+## 1.4 Generating & Sharing Candidate Links
+Administrators can share campaign links in multiple formats:
+
+1. **Standard Anonymous Link**:
+   `http://localhost:3000/screen/[campaign-slug]`
+2. **Forced Modality Links**:
+   - Voice Only: `http://localhost:3000/screen/[campaign-slug]?mode=voice`
+   - Text Only: `http://localhost:3000/screen/[campaign-slug]?mode=text`
+3. **Personalized Customer Invitations**:
+   Pre-populate the candidate's name, email, and role:
+   `http://localhost:3000/screen/[campaign-slug]?name=Sarah+Connor&email=sarah@cyberdyne.com&role=VP+Security&mode=voice`
+   - Greets candidate warmly by name.
+   - Binds the candidate's official details to their analytical report upon completion.
+4. **Internet Distribution via Cloudflare Tunnel**:
+   Run `npx cloudflared tunnel --url http://localhost:3000` to share a public HTTPS link with external clients worldwide.
+
+---
+
 # SECTION 2: Candidate / Customer Interview Guide
 
 ## 2.1 Interview Setup & Modality Choice

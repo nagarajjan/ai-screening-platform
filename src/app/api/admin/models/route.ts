@@ -31,7 +31,8 @@ export async function GET() {
         openai: !!config.apiKeys.openai || !!process.env.OPENAI_API_KEY,
         anthropic: !!config.apiKeys.anthropic || !!process.env.ANTHROPIC_API_KEY,
         groq: !!config.apiKeys.groq || !!process.env.GROQ_API_KEY,
-        ollama: true
+        ollama: true,
+        freemodel: !!config.apiKeys.freemodel || (config.apiKeys.anthropic || "").startsWith("fm_")
       },
       updatedAt: config.updatedAt
     });

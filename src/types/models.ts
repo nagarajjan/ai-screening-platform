@@ -1,4 +1,4 @@
-export type AIProvider = 'google' | 'openai' | 'anthropic' | 'groq' | 'ollama';
+export type AIProvider = 'google' | 'openai' | 'anthropic' | 'groq' | 'ollama' | 'freemodel';
 
 export interface AIModelOption {
   id: string;
@@ -10,6 +10,38 @@ export interface AIModelOption {
 }
 
 export const SUPPORTED_MODELS: AIModelOption[] = [
+  // FreeModel Gateway (Claude & Advanced Reasoning Hub)
+  {
+    id: 'claude-haiku-5.5',
+    name: 'Claude Haiku 5.5 (FreeModel)',
+    provider: 'freemodel',
+    contextWindow: '1M tokens',
+    description: 'Anthropic high-speed reasoning model via FreeModel gateway. Instant responsiveness and deep nuance.',
+    isPopular: true
+  },
+  {
+    id: 'deepseek-v4.1-flash-1017',
+    name: 'DeepSeek V4.1 Flash (FreeModel)',
+    provider: 'freemodel',
+    contextWindow: '1M tokens',
+    description: 'High-speed reasoning and deep rubric evaluation via FreeModel gateway.',
+    isPopular: true
+  },
+  {
+    id: 'grok-4.7',
+    name: 'Grok 4.7 (FreeModel)',
+    provider: 'freemodel',
+    contextWindow: '500k tokens',
+    description: 'Latest Grok frontier reasoning model via FreeModel gateway.'
+  },
+  {
+    id: 'gpt-6-luna',
+    name: 'GPT-6 Luna (FreeModel)',
+    provider: 'freemodel',
+    contextWindow: '1M tokens',
+    description: 'Next-generation intelligent reasoning model via FreeModel gateway.'
+  },
+
   // Google AI
   {
     id: 'gemini-2.5-flash',
@@ -104,19 +136,21 @@ export interface AdminAIConfig {
     anthropic?: string;
     groq?: string;
     ollamaBaseUrl?: string;
+    freemodel?: string;
   };
   temperature?: number;
   updatedAt: string;
 }
 
 export const DEFAULT_AI_CONFIG: AdminAIConfig = {
-  selectedModelId: 'gemini-2.5-flash',
+  selectedModelId: 'claude-haiku-5.5',
   apiKeys: {
     google: process.env.GEMINI_API_KEY || '',
     openai: process.env.OPENAI_API_KEY || '',
     anthropic: process.env.ANTHROPIC_API_KEY || '',
     groq: process.env.GROQ_API_KEY || '',
-    ollamaBaseUrl: 'http://localhost:11434'
+    ollamaBaseUrl: 'http://localhost:11434',
+    freemodel: process.env.FREEMODEL_API_KEY || ''
   },
   temperature: 0.2,
   updatedAt: new Date().toISOString()

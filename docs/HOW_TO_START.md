@@ -36,12 +36,27 @@ npm run dev
 
 | Role / Feature | Direct URL | Description |
 | :--- | :--- | :--- |
-| **Admin Campaign Creator** | [http://localhost:3001/owner](http://localhost:3001/owner) | Create new screening campaigns, generate blueprints, customize questions, configure AI models & API keys. |
-| **Management Dashboard** | [http://localhost:3001/owner/dashboard](http://localhost:3001/owner/dashboard) | Monitor all candidate submissions, review confidential diagnostic scores, and view executive dossiers. |
-| **Candidate Landing Page** | [http://localhost:3001/screen/ai-adoption-leader-2026](http://localhost:3001/screen/ai-adoption-leader-2026) | Choose between **Voice Interview (Mic)** or **Text Interview (Keyboard)** mode. |
-| **Voice Interview Mode** | [http://localhost:3001/screen/ai-adoption-leader-2026?mode=voice](http://localhost:3001/screen/ai-adoption-leader-2026?mode=voice) | High-fidelity voice screening: question read aloud, live mic transcription, on-screen typing, progress pills, Done button. |
-| **Text Interview Mode** | [http://localhost:3001/screen/ai-adoption-leader-2026?mode=text](http://localhost:3001/screen/ai-adoption-leader-2026?mode=text) | Traditional text/keyboard interview with question progression. |
-| **Confidential Dossier Report** | [http://localhost:3001/report/[sessionId]](http://localhost:3001/report/test-session-001) | Full diagnostic report with radar chart, rubric scorecards, and management synthesis (Admin access only). |
+| **Admin Campaign Creator** | [http://localhost:3000/owner](http://localhost:3000/owner) | Create new screening campaigns, generate blueprints, customize questions, configure AI models & API keys. |
+| **Management Dashboard** | [http://localhost:3000/owner/dashboard](http://localhost:3000/owner/dashboard) | Monitor all candidate submissions, review confidential diagnostic scores, and view executive dossiers. |
+| **Candidate Landing Page** | [http://localhost:3000/screen/ai-adoption-leader-2026](http://localhost:3000/screen/ai-adoption-leader-2026) | Choose between **Voice Interview (Mic)** or **Text Interview (Keyboard)** mode. |
+| **Voice Interview Mode** | [http://localhost:3000/screen/ai-adoption-leader-2026?mode=voice](http://localhost:3000/screen/ai-adoption-leader-2026?mode=voice) | High-fidelity voice screening: question read aloud, live mic transcription, on-screen typing, progress pills, Done button. |
+| **Personalized Candidate Link** | [http://localhost:3000/screen/ai-adoption-leader-2026?name=Alice+Smith&email=alice@acme.com&mode=voice](http://localhost:3000/screen/ai-adoption-leader-2026?name=Alice+Smith&email=alice@acme.com&mode=voice) | Pre-fills candidate name and email, greeting them directly and binding their dossier upon completion. |
+| **Text Interview Mode** | [http://localhost:3000/screen/ai-adoption-leader-2026?mode=text](http://localhost:3000/screen/ai-adoption-leader-2026?mode=text) | Traditional text/keyboard interview with question progression. |
+| **Confidential Dossier Report** | [http://localhost:3000/report/[sessionId]](http://localhost:3000/report/INTV-623010) | Full diagnostic report with radar chart, rubric scorecards, and management synthesis (Admin access only). |
+
+---
+
+## 5. Sharing Links with Outside Customers
+
+1. **Instant Global Public Access (Cloudflare Tunnel)**:
+   ```powershell
+   npx cloudflared tunnel --url http://localhost:3000
+   ```
+   Generates a live public HTTPS address (e.g. `https://xyz.trycloudflare.com/screen/ai-adoption-leader-2026`) accessible anywhere in the world on iOS, Android, and PC.
+2. **Local Office Wi-Fi**:
+   Share `http://192.168.0.4:3000/screen/ai-adoption-leader-2026`.
+3. **Cloud Production Hosting (AWS / Azure / GCP)**:
+   Refer to the comprehensive [Cloud Deployment Guide](file:///C:/Users/User/.gemini/antigravity/scratch/ai-screening-platform/docs/CLOUD_DEPLOYMENT.md).
 
 ---
 

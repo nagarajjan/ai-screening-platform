@@ -32,13 +32,17 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
     anthropic?: string;
     groq?: string;
     ollamaBaseUrl?: string;
+    freemodel?: string;
   }>({});
   const [hasActiveKey, setHasActiveKey] = useState<Record<string, boolean>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    setTestResult(null);
     fetch("/api/admin/models")
       .then((r) => r.json())
       .then((d) => {
@@ -50,7 +54,8 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
             openai: d.maskedKeys?.openai || "",
             anthropic: d.maskedKeys?.anthropic || "",
             groq: d.maskedKeys?.groq || "",
-            ollamaBaseUrl: d.maskedKeys?.ollamaBaseUrl || "http://localhost:11434"
+            ollamaBaseUrl: d.maskedKeys?.ollamaBaseUrl || "http://localhost:11434",
+            freemodel: d.maskedKeys?.freemodel || ""
           });
           setHasActiveKey(d.hasActiveKey || {});
         }
@@ -59,6 +64,44 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const handleTestConnection = async () => {
+    setIsTesting(true);
+    setTestResult(null);
+    try {
+      const selectedM = models.find((m) => m.id === selectedModel);
+      const provider = selectedM?.provider;
+      const rawKey = provider ? (apiKeys as any)[provider] : undefined;
+
+      const res = await fetch("/api/admin/test-model", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modelId: selectedModel,
+          apiKey: rawKey && !rawKey.includes("••••") ? rawKey : undefined
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTestResult({
+          success: true,
+          message: data.message || `Connected to ${selectedM?.name} (${data.latencyMs}ms)`
+        });
+      } else {
+        setTestResult({
+          success: false,
+          message: data.error || "Connection failed. Please check your API key."
+        });
+      }
+    } catch (e: any) {
+      setTestResult({
+        success: false,
+        message: e.message || "Failed to test connection."
+      });
+    } finally {
+      setIsTesting(false);
+    }
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -139,7 +182,10 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setSelectedModel(m.id)}
+                  onClick={() => {
+                    setSelectedModel(m.id);
+                    setTestResult(null);
+                  }}
                   className={`p-3.5 rounded-2xl text-left border transition-all ${
                     active
                       ? "bg-indigo-950/80 border-indigo-500 text-white shadow-md ring-1 ring-indigo-500"
@@ -168,6 +214,49 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
               );
             })}
           </div>
+
+          {/* Real-time Connection Test & Verification */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800">
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <span>Selected Model:</span>
+                <span className="text-indigo-400 font-mono">{selectedModelMeta?.name}</span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Ping the provider API to verify credentials, connectivity, and response latency.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isTesting}
+              onClick={handleTestConnection}
+              className="px-4 py-2 bg-indigo-500/10 hover:bg-indigo-500/20 disabled:opacity-50 text-indigo-300 border border-indigo-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0"
+            >
+              <Zap className={`w-3.5 h-3.5 ${isTesting ? "animate-spin text-amber-400" : "text-amber-400"}`} />
+              <span>{isTesting ? "Pinging Model..." : "Test Connection"}</span>
+            </button>
+          </div>
+
+          {/* Test Result Feedback Banner */}
+          {testResult && (
+            <div className={`p-3.5 rounded-2xl text-xs flex items-start gap-2.5 border transition-all ${
+              testResult.success
+                ? "bg-emerald-950/40 border-emerald-500/40 text-emerald-300"
+                : "bg-rose-950/40 border-rose-500/40 text-rose-300"
+            }`}>
+              {testResult.success ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-0.5">
+                <div className="font-bold">
+                  {testResult.success ? "Model Verified & Active!" : "Model Verification Failed"}
+                </div>
+                <div className="text-[11px] opacity-90 leading-relaxed">{testResult.message}</div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* PROVIDER API KEYS INPUT SECTION */}
@@ -233,11 +322,30 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
               </label>
               <input
                 type="password"
-                placeholder="sk-ant-..."
+                placeholder="sk-ant-... or fm_..."
                 value={apiKeys.anthropic || ""}
                 onChange={(e) => setApiKeys({ ...apiKeys, anthropic: e.target.value })}
                 className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
               />
+            </div>
+
+            {/* FreeModel Gateway Key */}
+            <div className="space-y-1.5 sm:col-span-2">
+              <label className="text-[11px] font-semibold text-slate-300 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>FreeModel Gateway API Key (Claude Haiku 5.5, DeepSeek, Grok)</span>
+                </span>
+                {hasActiveKey.freemodel && <span className="text-emerald-400 text-[10px]">Active & Verified</span>}
+              </label>
+              <input
+                type="password"
+                placeholder="fm_..."
+                value={apiKeys.freemodel || apiKeys.anthropic || ""}
+                onChange={(e) => setApiKeys({ ...apiKeys, freemodel: e.target.value, anthropic: e.target.value })}
+                className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
+              />
+              <span className="text-[10px] text-slate-400">Routes through https://freemodel.in/v1 with 1M context window</span>
             </div>
 
             {/* Local Ollama Endpoint */}
@@ -270,6 +378,16 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={isTesting}
+              onClick={handleTestConnection}
+              className="px-4 py-2 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shadow-sm"
+              title="Send a live test ping to verify this model's API key"
+            >
+              <Zap className={`w-3.5 h-3.5 ${isTesting ? "animate-spin text-amber-400" : "text-amber-400"}`} />
+              <span>{isTesting ? "Pinging..." : "⚡ Test Connection"}</span>
+            </button>
             <button
               type="button"
               onClick={onClose}

@@ -138,8 +138,35 @@ export async function callConfiguredAI(
       }
     }
 
-    // 4. Anthropic Claude Provider
-    if (modelMeta.provider === 'anthropic') {
+    // 4. Anthropic Claude / FreeModel Gateway Provider
+    const isFreeModelKey = (config.apiKeys.freemodel || config.apiKeys.anthropic || "").startsWith("fm_");
+    if (modelMeta.provider === "freemodel" || (modelMeta.provider === "anthropic" && isFreeModelKey)) {
+      const apiKey = config.apiKeys.freemodel || config.apiKeys.anthropic || process.env.FREEMODEL_API_KEY;
+      if (apiKey) {
+        const modelName = modelMeta.provider === "freemodel" ? modelMeta.id : "claude-haiku-5.5";
+        const res = await fetch("https://freemodel.in/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model: modelName,
+            messages: [
+              ...(systemInstruction ? [{ role: "system", content: systemInstruction }] : []),
+              { role: "user", content: prompt }
+            ],
+            response_format: { type: "json_object" },
+            temperature: config.temperature ?? 0.2
+          })
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const text = json.choices?.[0]?.message?.content;
+          if (text) return { text, modelUsed: `${modelMeta.name}`, provider: "FreeModel Gateway" };
+        }
+      }
+    } else if (modelMeta.provider === 'anthropic') {
       const apiKey = config.apiKeys.anthropic || process.env.ANTHROPIC_API_KEY;
       if (apiKey) {
         const res = await fetch('https://api.anthropic.com/v1/messages', {
