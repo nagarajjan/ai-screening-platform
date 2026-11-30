@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
 import { saveScreeningReport } from "@/lib/db";
 import { QuestionScorecard } from "@/types";
 import { callConfiguredAI } from "@/lib/ai-client";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 interface DigestedTurn {
   turnIndex: number;
@@ -131,144 +128,15 @@ Stage 2 Question Scorecards & Digested Turns:
 ${JSON.stringify(questionScorecards, null, 2)}
 `;
 
-    // Attempt Universal AI call first (OpenAI, Gemini, Llama/Groq, Anthropic, Ollama)
+    // Universal AI call (FreeModel, Anthropic, OpenAI, Gemini, Groq, Ollama)
     let compiledReport: any = null;
     const universalResult = await callConfiguredAI(prompt, systemInstruction);
     if (universalResult?.text) {
       try {
-        compiledReport = JSON.parse(universalResult.text);
-      } catch (_) {}
-    }
-
-    if (!compiledReport) {
-      try {
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-pro",
-          contents: prompt,
-          config: {
-            systemInstruction,
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                verdict_status: {
-                  type: Type.STRING,
-                  enum: [
-                    "HIGHLY_QUALIFIED_LOW_RISK",
-                    "QUALIFIED_WITH_CAVEATS",
-                    "HIGH_RISK_ESCALATE",
-                    "DISQUALIFIED",
-                    "INCOMPLETE",
-                  ],
-                },
-                overall_score: {
-                  type: Type.INTEGER,
-                  description: "AI Qualitative Score from 0 to 100.",
-                },
-                executive_summary: { type: Type.STRING },
-                positive_indicators: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      title: { type: Type.STRING },
-                      evidence: { type: Type.STRING },
-                      category: { type: Type.STRING },
-                    },
-                    required: ["title", "evidence", "category"],
-                  },
-                },
-                negative_indicators_and_gaps: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      title: { type: Type.STRING },
-                      detail: { type: Type.STRING },
-                      severity: {
-                        type: Type.STRING,
-                        enum: ["LOW", "MODERATE", "HIGH", "VERIFY_ASR"],
-                      },
-                    },
-                    required: ["title", "detail", "severity"],
-                  },
-                },
-                category_insights: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      category: { type: Type.STRING },
-                      score: { type: Type.INTEGER },
-                      risk_or_confidence_label: { type: Type.STRING },
-                      digested_narrative: { type: Type.STRING },
-                      key_entities_and_metrics: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
-                    },
-                    required: [
-                      "category",
-                      "score",
-                      "risk_or_confidence_label",
-                      "digested_narrative",
-                      "key_entities_and_metrics",
-                    ],
-                  },
-                },
-                strategic_options: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      option_label: { type: Type.STRING },
-                      fit_tag: { type: Type.STRING },
-                      rationale: { type: Type.STRING },
-                      recommended_actions: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
-                    },
-                    required: [
-                      "option_label",
-                      "fit_tag",
-                      "rationale",
-                      "recommended_actions",
-                    ],
-                  },
-                },
-                progressive_roadmap: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      phase: { type: Type.STRING },
-                      timeframe: { type: Type.STRING },
-                      objectives: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
-                    },
-                    required: ["phase", "timeframe", "objectives"],
-                  },
-                },
-              },
-              required: [
-                "verdict_status",
-                "overall_score",
-                "executive_summary",
-                "positive_indicators",
-                "negative_indicators_and_gaps",
-                "category_insights",
-                "strategic_options",
-                "progressive_roadmap",
-              ],
-            },
-          },
-        });
-        compiledReport = JSON.parse(response.text || "{}");
-      } catch (genErr) {
-        console.warn("AI generation error, creating campaign-grounded synthesis:", genErr);
+        const cleaned = universalResult.text.replace(/```json/gi, "").replace(/```/g, "").trim();
+        compiledReport = JSON.parse(cleaned);
+      } catch (err) {
+        console.warn("Could not parse universal AI report JSON:", err);
       }
     }
 

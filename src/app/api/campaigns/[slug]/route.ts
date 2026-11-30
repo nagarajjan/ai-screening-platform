@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getCampaignBySlug, deleteCampaign } from '@/lib/db';
 
-export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> | { slug: string } }) {
+export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
-    const resolvedParams = await params;
-    const campaign = getCampaignBySlug(resolvedParams.slug);
+    const { slug } = await params;
+    const campaign = getCampaignBySlug(slug);
     if (!campaign) {
       return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
     }
@@ -14,10 +14,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   }
 }
 
-export async function DELETE(req: Request, { params }: { params: Promise<{ slug: string }> | { slug: string } }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
-    const resolvedParams = await params;
-    const deleted = deleteCampaign(resolvedParams.slug);
+    const { slug } = await params;
+    const deleted = deleteCampaign(slug);
     if (!deleted) {
       return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
     }

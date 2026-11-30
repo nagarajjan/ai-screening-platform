@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+import { callConfiguredAI } from "@/lib/ai-client";
 
 interface GenerateBlueprintRequest {
   domainCategory: string;
@@ -35,16 +33,53 @@ export async function POST(req: NextRequest) {
     const systemInstruction = `
 You are an expert Screening Blueprint Architect. Given a Domain Category, Target Audience, Audience Background, and Screening Objective, design a complete, production-ready two-stage screening configuration.
 
+Return strictly a valid JSON object matching this exact structure:
+{
+  "title": "Clear concise screening campaign title",
+  "agent_persona": {
+    "name": "Alex",
+    "tone": "Warm, professional, analytical",
+    "greeting": "Personalized opening statement introducing the screening context."
+  },
+  "stage_1_gatekeeper": [
+    {
+      "id": "gate_1",
+      "label": "Question text or criterion",
+      "type": "boolean",
+      "options": ["Yes", "No"],
+      "hard_stop": true,
+      "disqualify_reason": "Reason for disqualification if failed"
+    }
+  ],
+  "insight_criteria": [
+    {
+      "id": "q1",
+      "insight_category": "Domain Competence",
+      "question": "Deep inquiry question testing practical experience",
+      "validation_rule": "Candidate must name specific methodologies, tools, and tangible outcomes.",
+      "positive_signals": ["Concrete metrics", "Hands-on implementation experience"],
+      "negative_signals": ["Vague buzzwords", "No mention of real-world outcomes"]
+    }
+  ],
+  "asr_normalization_pairs": [
+    {
+      "spoken_term": "common misheard speech term",
+      "canonical_term": "accurate technical spelling"
+    }
+  ]
+}
+
 Rules:
 1. Tailor the "agent_persona" tone and greeting to fit the "${domainCategory}" domain and "${audienceType}" audience naturally.
-2. Design 3 to 5 "stage_1_gatekeeper" fields (using types: "select", "multi_select", "boolean", "numeric", or "regex_text") to verify that the participant matches the valid target audience. Include "hard_stop: true" only on strict eligibility criteria.
-3. Design 4 to 6 "insight_criteria" questions grouped into clear "insight_category" buckets${
+2. Design 3 to 4 "stage_1_gatekeeper" fields (using types: "select", "multi_select", "boolean", "numeric", or "regex_text") to verify that the participant matches the valid target audience.
+3. Design 3 to 5 "insight_criteria" questions grouped into clear "insight_category" buckets${
       insightCategoriesHint.length > 0
         ? ` (incorporating these owner-requested categories: ${insightCategoriesHint.join(", ")})`
         : ""
     }.
-4. Every question must include a strict "validation_rule" (what details must be present before advancing), plus specific "positive_signals" and "negative_signals".
-5. Provide 4 to 6 realistic "asr_normalization_pairs" (common voice-to-text misrecognitions or acronyms specific to "${domainCategory}").
+4. Every question must include a strict "validation_rule" plus specific "positive_signals" and "negative_signals".
+5. Provide 3 to 5 realistic "asr_normalization_pairs" (common voice-to-text misrecognitions or acronyms specific to "${domainCategory}").
+6. Output ONLY JSON with no Markdown or text wrapping.
 `;
 
     const prompt = `
@@ -54,110 +89,83 @@ Audience Background Details: ${audienceBackground || "Not specified"}
 Screening Objective: ${objective}
 `;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-pro",
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            agent_persona: {
-              type: Type.OBJECT,
-              properties: {
-                name: { type: Type.STRING },
-                tone: { type: Type.STRING },
-                greeting: { type: Type.STRING },
-              },
-              required: ["name", "tone", "greeting"],
-            },
-            stage_1_gatekeeper: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  label: { type: Type.STRING },
-                  type: {
-                    type: Type.STRING,
-                    enum: [
-                      "select",
-                      "multi_select",
-                      "boolean",
-                      "numeric",
-                      "regex_text",
-                    ],
-                  },
-                  options: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                  },
-                  placeholder: { type: Type.STRING },
-                  hard_stop: { type: Type.BOOLEAN },
-                  disqualify_reason: { type: Type.STRING },
-                },
-                required: ["id", "label", "type", "hard_stop"],
-              },
-            },
-            insight_criteria: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  insight_category: { type: Type.STRING },
-                  question: { type: Type.STRING },
-                  validation_rule: { type: Type.STRING },
-                  positive_signals: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                  },
-                  negative_signals: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                  },
-                },
-                required: [
-                  "id",
-                  "insight_category",
-                  "question",
-                  "validation_rule",
-                  "positive_signals",
-                  "negative_signals",
-                ],
-              },
-            },
-            asr_normalization_pairs: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  spoken_term: { type: Type.STRING },
-                  canonical_term: { type: Type.STRING },
-                },
-                required: ["spoken_term", "canonical_term"],
-              },
-            },
-          },
-          required: [
-            "title",
-            "agent_persona",
-            "stage_1_gatekeeper",
-            "insight_criteria",
-            "asr_normalization_pairs",
-          ],
-        },
-      },
-    });
+    let generated: any = null;
+    const universalResult = await callConfiguredAI(prompt, systemInstruction);
+    if (universalResult?.text) {
+      try {
+        const cleaned = universalResult.text.replace(/```json/gi, "").replace(/```/g, "").trim();
+        generated = JSON.parse(cleaned);
+      } catch (err) {
+        console.warn("Could not parse AI blueprint response, using structured fallback:", err);
+      }
+    }
 
-    const generated = JSON.parse(response.text || "{}");
+    if (!generated || !generated.title || !generated.insight_criteria) {
+      // Deterministic domain-grounded blueprint fallback
+      generated = {
+        title: `${domainCategory} Evaluation for ${audienceType}`,
+        agent_persona: {
+          name: "Jamie",
+          tone: "Professional, attentive, and objective",
+          greeting: `Welcome! Today we will evaluate key competencies in ${domainCategory} for ${audienceType}.`
+        },
+        stage_1_gatekeeper: [
+          {
+            id: "gate_1_experience",
+            label: `Do you have at least 2 years of practical experience in ${domainCategory}?`,
+            type: "boolean",
+            options: ["Yes", "No"],
+            hard_stop: true,
+            disqualify_reason: `Minimum required practical experience in ${domainCategory} not met.`
+          },
+          {
+            id: "gate_2_availability",
+            label: "Are you available for full-time collaboration in the designated timezone?",
+            type: "boolean",
+            options: ["Yes", "No"],
+            hard_stop: false
+          }
+        ],
+        insight_criteria: [
+          {
+            id: "q1_core_architecture",
+            insight_category: "Core Competency",
+            question: `Describe a recent complex project or challenge you tackled within ${domainCategory}. What was your specific approach and the measured result?`,
+            validation_rule: "Must detail specific methodologies, tools utilized, and quantifiable impact.",
+            positive_signals: ["Mentions specific architecture or frameworks", "Quantified business or system impact", "Identified clear trade-offs"],
+            negative_signals: ["Abstract theoretical talk without execution details", "Unable to describe specific tooling"]
+          },
+          {
+            id: "q2_problem_solving",
+            insight_category: "Problem Solving",
+            question: `Tell us about an unexpected failure or major roadblock you encountered in this domain. How did you diagnose and resolve it?`,
+            validation_rule: "Must explain the root-cause analysis steps and the mitigation strategy adopted.",
+            positive_signals: ["Systematic debugging/troubleshooting", "Post-mortem and preventative measures"],
+            negative_signals: ["Blaming teammates", "Vague resolution with no preventative measures"]
+          },
+          {
+            id: "q3_leadership_alignment",
+            insight_category: "Strategic Alignment",
+            question: `How do you prioritize deliverables and maintain high standards when working with cross-functional stakeholders?`,
+            validation_rule: "Must describe stakeholder management and delivery prioritization criteria.",
+            positive_signals: ["Clear prioritization frameworks", "Proactive stakeholder communication"],
+            negative_signals: ["Unclear prioritization", "Siloed execution"]
+          }
+        ],
+        asr_normalization_pairs: [
+          { spoken_term: "api", canonical_term: "API" },
+          { spoken_term: "sequel", canonical_term: "SQL" },
+          { spoken_term: "cube nettes", canonical_term: "Kubernetes" }
+        ]
+      };
+    }
 
     // Convert array of ASR pairs into key-value dictionary for runtime use
     const asr_normalization_map: Record<string, string> = {};
     for (const pair of generated.asr_normalization_pairs || []) {
-      asr_normalization_map[pair.spoken_term] = pair.canonical_term;
+      if (pair.spoken_term && pair.canonical_term) {
+        asr_normalization_map[pair.spoken_term] = pair.canonical_term;
+      }
     }
 
     return NextResponse.json({

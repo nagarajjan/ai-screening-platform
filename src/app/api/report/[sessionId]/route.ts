@@ -3,10 +3,9 @@ import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessi
 import fs from 'fs';
 import path from 'path';
 
-export async function GET(req: Request, { params }: { params: Promise<{ sessionId: string }> | { sessionId: string } }) {
+export async function GET(req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
-    const resolvedParams = await params;
-    const sessionId = resolvedParams.sessionId;
+    const { sessionId } = await params;
 
     // Check seed files directly if matching sample-leader-001
     if (sessionId === 'sample-leader-001') {

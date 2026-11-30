@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId } from '@/lib/db';
 
-export async function GET(req: Request, { params }: { params: Promise<{ sessionId: string }> | { sessionId: string } }) {
+export async function GET(req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
-    const resolvedParams = await params;
-    const sessionId = resolvedParams.sessionId;
+    const { sessionId } = await params;
 
     const session = getSessionById(sessionId);
     if (!session) {

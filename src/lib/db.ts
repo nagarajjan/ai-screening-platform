@@ -273,6 +273,7 @@ function ensureDatabase(): DatabaseSchema {
           modality: 'voice',
           status: r.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED',
           stage1Answers: {},
+          currentQuestionIndex: 0,
           createdAt: r.createdAt || new Date().toISOString(),
           completedAt: r.createdAt || new Date().toISOString()
         });
@@ -426,6 +427,7 @@ export function saveScreeningReport(report: ScreeningReport): ScreeningReport {
       modality: 'voice',
       status: report.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED',
       stage1Answers: {},
+      currentQuestionIndex: 0,
       createdAt: report.createdAt || new Date().toISOString(),
       completedAt: report.createdAt || new Date().toISOString()
     });
