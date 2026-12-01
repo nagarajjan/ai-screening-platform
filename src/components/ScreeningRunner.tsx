@@ -247,6 +247,7 @@ export default function ScreeningRunner({
   const shouldListenRef = useRef(false);
   const modalityRef = useRef<"TEXT" | "VOICE">(modality);
   const committedTextRef = useRef<string>("");
+  const latestTranscriptRef = useRef<string>("");
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const srRestartCountRef = useRef<number>(0);
@@ -353,7 +354,7 @@ export default function ScreeningRunner({
   };
 
   // Start Web Speech API synchronously inside user click gesture
-  const startSpeechRecognition = (): boolean => {
+  const startSpeechRecognition = (isMobileDevice: boolean): boolean => {
     const SpeechRecognition =
       (window as any).SpeechRecognition ||
       (window as any).webkitSpeechRecognition;
@@ -370,34 +371,56 @@ export default function ScreeningRunner({
       const recognition = new SpeechRecognition();
       recognition.lang = "en-US";
       recognition.interimResults = true;
-      recognition.continuous = true;
+      // continuous=true on Android Chrome is unreliable; single-utterance mode + auto-restart onend works cleanly
+      recognition.continuous = !isMobileDevice;
 
-      let sessionFinal = "";
+      let cycleUncommitted = "";
 
       recognition.onresult = (event: any) => {
         srRestartCountRef.current = 0;
-        let newlyFinal = "";
-        let interim = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const phrase = event.results[i][0]?.transcript || "";
-          if (event.results[i].isFinal) {
-            newlyFinal += phrase;
-          } else {
-            interim += phrase;
+
+        if (isMobileDevice) {
+          // Non-continuous mobile cycle returns cumulative results[0..n] for the current utterance
+          let cycleFinal = "";
+          let cycleInterim = "";
+          for (let i = 0; i < event.results.length; i++) {
+            const phrase = event.results[i][0]?.transcript || "";
+            if (event.results[i].isFinal) {
+              cycleFinal += (cycleFinal ? " " : "") + phrase.trim();
+            } else {
+              cycleInterim += (cycleInterim ? " " : "") + phrase.trim();
+            }
           }
-        }
-        if (newlyFinal) {
-          const base = committedTextRef.current.trim();
-          const joined = base ? `${base} ${newlyFinal.trim()}` : newlyFinal.trim();
-          committedTextRef.current = joined;
-          sessionFinal = "";
+          cycleUncommitted = [cycleFinal, cycleInterim].filter(Boolean).join(" ").trim();
+          const preview = [committedTextRef.current.trim(), cycleUncommitted]
+            .filter(Boolean)
+            .join(" ");
+          latestTranscriptRef.current = preview;
+          setInputText(preview);
         } else {
-          sessionFinal = "";
+          let newlyFinal = "";
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const phrase = event.results[i][0]?.transcript || "";
+            if (event.results[i].isFinal) {
+              newlyFinal += phrase;
+            } else {
+              interim += phrase;
+            }
+          }
+          if (newlyFinal) {
+            const base = committedTextRef.current.trim();
+            committedTextRef.current = base ? `${base} ${newlyFinal.trim()}` : newlyFinal.trim();
+            cycleUncommitted = "";
+          } else {
+            cycleUncommitted = interim.trim();
+          }
+          const preview = [committedTextRef.current.trim(), cycleUncommitted]
+            .filter(Boolean)
+            .join(" ");
+          latestTranscriptRef.current = preview;
+          setInputText(preview);
         }
-        const preview = [committedTextRef.current.trim(), sessionFinal, interim.trim()]
-          .filter(Boolean)
-          .join(" ");
-        setInputText(preview);
       };
 
       recognition.onerror = (e: any) => {
@@ -411,7 +434,7 @@ export default function ScreeningRunner({
           shouldListenRef.current = false;
           setIsListening(false);
         } else if (errCode === "audio-capture") {
-          // On some devices holding MediaRecorder stream blocks SpeechRecognition; release MediaRecorder and retry recognition cleanly
+          // On some devices holding MediaRecorder stream blocks SpeechRecognition; release MediaRecorder cleanly
           if (audioStreamRef.current) {
             try {
               if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
@@ -424,12 +447,21 @@ export default function ScreeningRunner({
           }
           setSpeechStatusMsg("Switched to direct Speech-to-Text mode for microphone compatibility.");
         } else if (errCode === "network") {
-          setSpeechStatusMsg("Browser speech-to-text network service interrupted; audio clip is still recording and you can type below.");
+          setSpeechStatusMsg("Browser speech-to-text network service interrupted; please check connectivity or type below.");
         }
       };
 
       recognition.onend = () => {
-        if (shouldListenRef.current && srRestartCountRef.current < 15) {
+        // Promote any spoken interim/final utterance from the finished cycle before restarting
+        if (cycleUncommitted) {
+          const base = committedTextRef.current.trim();
+          committedTextRef.current = base ? `${base} ${cycleUncommitted}` : cycleUncommitted;
+          latestTranscriptRef.current = committedTextRef.current;
+          setInputText(committedTextRef.current);
+          cycleUncommitted = "";
+        }
+
+        if (shouldListenRef.current && srRestartCountRef.current < 25) {
           srRestartCountRef.current += 1;
           setTimeout(() => {
             if (shouldListenRef.current) {
@@ -437,13 +469,17 @@ export default function ScreeningRunner({
                 recognition.start();
               } catch (_) {}
             }
-          }, 150);
+          }, isMobileDevice ? 120 : 150);
         }
       };
 
       recognitionRef.current = recognition;
       recognition.start();
-      setSpeechStatusMsg("Live voice-to-text listening active — speak naturally.");
+      setSpeechStatusMsg(
+        isMobileDevice
+          ? "Live mobile voice-to-text active — speak naturally, then tap Done."
+          : "Live voice-to-text listening active — speak naturally."
+      );
       return true;
     } catch (srErr) {
       console.warn("Live Web Speech init error:", srErr);
@@ -451,7 +487,7 @@ export default function ScreeningRunner({
     }
   };
 
-  // Resilient Dual-Pipeline Audio Listener (Synchronous SpeechRecognition + MediaRecorder + Level Meter)
+  // Resilient Audio Listener: Exclusive SpeechRecognition on mobile (avoids Android mic lock conflict); Dual-pipeline on desktop
   const startListening = async () => {
     if (typeof window === "undefined") return;
     setMicErrorMsg("");
@@ -465,7 +501,10 @@ export default function ScreeningRunner({
     // Stop AI speech output immediately so speakers don't echo into the microphone
     try { window.speechSynthesis?.cancel(); } catch (_) {}
 
+    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
     committedTextRef.current = inputText;
+    latestTranscriptRef.current = inputText;
     shouldListenRef.current = true;
     srRestartCountRef.current = 0;
     audioChunksRef.current = [];
@@ -478,7 +517,15 @@ export default function ScreeningRunner({
     setIsAudioConnecting(true);
 
     // Step 1: Start SpeechRecognition synchronously inside user click gesture!
-    const srStarted = startSpeechRecognition();
+    const srStarted = startSpeechRecognition(isMobileDevice);
+
+    // On mobile browsers (especially Android Chrome), getUserMedia steals exclusive mic access from SpeechRecognition.
+    // Keep SpeechRecognition exclusive on mobile when supported; only open MediaRecorder on desktop or as fallback.
+    if (isMobileDevice && srStarted) {
+      setIsListening(true);
+      setIsAudioConnecting(false);
+      return;
+    }
 
     // Step 2: Request MediaStream for MediaRecorder audio backup & live visual level meter
     let streamStarted = false;
@@ -562,10 +609,11 @@ export default function ScreeningRunner({
     setIsAudioConnecting(false);
     cleanupAudioMeter();
 
-    // Stop live speech recognition
+    // Stop live speech recognition and allow a brief flush window for final mobile utterances
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
+        await new Promise((r) => setTimeout(r, 220));
       } catch (e) {
         console.warn("Error stopping recognition:", e);
       }
@@ -614,10 +662,12 @@ export default function ScreeningRunner({
         }
 
         // If live SpeechRecognition captured nothing, try backend /api/screen/transcribe
-        if (!committedTextRef.current.trim() && !inputText.trim()) {
+        if (!latestTranscriptRef.current.trim() && !committedTextRef.current.trim() && !inputText.trim()) {
           try {
             const formData = new FormData();
-            formData.append("audio", audioBlob, "recording.webm");
+            const mime = (audioBlob.type || mimeTypeRef.current || "audio/webm").toLowerCase();
+            const ext = mime.includes("mp4") ? "mp4" : mime.includes("ogg") ? "ogg" : "webm";
+            formData.append("audio", audioBlob, `recording.${ext}`);
             const activeQ = campaign.insight_criteria[currentQIndex];
             formData.append("question", activeQ?.question || "");
 
@@ -629,6 +679,7 @@ export default function ScreeningRunner({
             if (data.transcript) {
               transcribedText = data.transcript;
               committedTextRef.current = data.transcript;
+              latestTranscriptRef.current = data.transcript;
               setInputText(data.transcript);
             } else if (data.message) {
               setSpeechStatusMsg(data.message);
@@ -802,7 +853,12 @@ export default function ScreeningRunner({
       fallbackTranscript = await stopListening();
     }
 
-    let userMessage = (inputText || fallbackTranscript).trim();
+    let userMessage = (
+      inputText ||
+      latestTranscriptRef.current ||
+      committedTextRef.current ||
+      fallbackTranscript
+    ).trim();
 
     // Strip accidental speech recognition echo of system pleasantries
     const cleanedMessage = userMessage
@@ -824,6 +880,7 @@ export default function ScreeningRunner({
     }
 
     committedTextRef.current = "";
+    latestTranscriptRef.current = "";
     const turnComments = commentsText.trim();
     setInputText("");
     setCommentsText("");
@@ -1679,12 +1736,14 @@ export default function ScreeningRunner({
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px] text-cyan-300/80">
                   <span>{speechStatusMsg || "Microphone active — listening..."}</span>
-                  <span className="font-mono">Signal: {audioLevel}%</span>
+                  <span className="font-mono">
+                    {audioLevel > 0 ? `Signal: ${audioLevel}%` : "Listening Live"}
+                  </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
                   <div
-                    className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-75"
-                    style={{ width: `${Math.max(4, audioLevel)}%` }}
+                    className={`h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-75 ${audioLevel === 0 ? "animate-pulse w-full opacity-60" : ""}`}
+                    style={audioLevel > 0 ? { width: `${Math.max(4, audioLevel)}%` } : undefined}
                   />
                 </div>
               </div>
@@ -1721,6 +1780,7 @@ export default function ScreeningRunner({
                     type="button"
                     onClick={() => {
                       committedTextRef.current = "";
+                      latestTranscriptRef.current = "";
                       setInputText("");
                     }}
                     className="text-[10px] text-slate-500 hover:text-rose-400"
@@ -1734,6 +1794,7 @@ export default function ScreeningRunner({
                 value={inputText}
                 onChange={(e) => {
                   committedTextRef.current = e.target.value;
+                  latestTranscriptRef.current = e.target.value;
                   setInputText(e.target.value);
                 }}
                 className="w-full bg-transparent text-sm text-white font-medium focus:outline-none resize-none leading-relaxed"
