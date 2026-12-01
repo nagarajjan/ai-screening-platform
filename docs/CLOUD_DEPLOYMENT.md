@@ -34,6 +34,7 @@ Vercel is the native serverless cloud platform built by the creators of Next.js.
    | Key | Recommended Value | Purpose |
    | :--- | :--- | :--- |
    | `FREEMODEL_API_KEY` | `fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1` | FreeModel Gateway (Claude Haiku 5.5 / Sonnet / Llama) |
+   | `ADMIN_PASSCODE` | *(Recommended — defaults to `admin2026`)* | Administrator passcode protecting `/owner`, `/owner/dashboard`, and `/report/*` |
    | `KV_REST_API_URL` & `KV_REST_API_TOKEN` | *(Recommended — auto-added via Vercel Storage -> Upstash Redis)* | Cross-device cloud database persistence for reports, sessions & campaigns |
    | `GEMINI_API_KEY` | *(Optional)* Your Google Gemini Key | Direct Google Gemini REST API & server audio transcription |
    | `OPENAI_API_KEY` | *(Optional)* Your OpenAI Key | Direct OpenAI GPT-4o API & Whisper audio transcription |

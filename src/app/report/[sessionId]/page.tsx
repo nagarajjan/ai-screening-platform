@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -14,15 +14,45 @@ import {
   Layers,
   Award,
   Download,
+  Share2,
+  Mail,
+  Copy,
   Check,
-  HelpCircle,
-  FileCheck
+  Lock,
+  BarChart3,
+  FileSpreadsheet,
+  FileJson,
+  MessageCircle,
+  BadgeCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { QuestionScorecard } from "@/types";
+import {
+  ResponsiveContainer,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+} from "recharts";
+import { QuestionScorecard, AdminVerificationMeta } from "@/types";
+import AdminAuthGate from "@/components/AdminAuthGate";
 
 interface ReportPayload {
   sessionId: string;
+  accessMode?: "admin" | "stakeholder";
+  shareToken?: string;
+  adminVerification?: AdminVerificationMeta;
+  modality?: "voice" | "text";
   candidate_name?: string;
   candidate_email?: string;
   candidate_role?: string;
@@ -35,7 +65,7 @@ interface ReportPayload {
   totalPointsEarned?: number;
   totalPointsPossible?: number;
   pointsPercentage?: number;
-  questionScorecards?: QuestionScorecard[];
+  questionScorecards?: Array<QuestionScorecard & { candidateComments?: string; audioDataUrl?: string }>;
   gatekeeperSummary: {
     passed: boolean;
     disqualifyReason?: string | null;
@@ -78,46 +108,87 @@ interface ReportPayload {
     questionText: string;
     rawInput: string;
     normalizedInput: string;
+    candidateComments?: string;
     appliedCorrections?: Array<{ from: string; to: string }>;
     digestedSummary: string;
     sentimentFlag: string;
     pointsAwarded?: number;
     maxPoints?: number;
+    audioDataUrl?: string;
     timestamp?: string;
   }>;
 }
 
-export default function ScreeningReportPage() {
+const PIE_COLORS = ["#10b981", "#f43f5e", "#f59e0b"];
+
+function ScreeningReportContent() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const sessionId = params?.sessionId as string;
+  const shareToken = searchParams?.get("shareToken");
+
   const [report, setReport] = useState<ReportPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(false);
+
+  // Admin Verification State
+  const [verifierName, setVerifierName] = useState("Administrator");
+  const [adminNotes, setAdminNotes] = useState("");
+  const [verifying, setVerifying] = useState(false);
+
+  // Share Panel State
+  const [showSharePanel, setShowSharePanel] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   useEffect(() => {
     if (!sessionId) return;
-
-    // 1. Check localStorage from just-completed screening session
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem(`report_${sessionId}`);
-      if (cached) {
-        try {
-          setReport(JSON.parse(cached));
-          setLoading(false);
-          return;
-        } catch (e) {
-          console.warn("Error parsing cached report:", e);
+    const query = shareToken ? `?shareToken=${encodeURIComponent(shareToken)}` : "";
+    fetch(`/api/report/${sessionId}${query}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (res.status === 401 || res.status === 403) {
+          setAuthError(true);
+          return null;
         }
-      }
-    }
-
-    // 2. Fetch from backend API
-    fetch(`/api/report/${sessionId}`)
-      .then((res) => (res.ok ? res.json() : null))
+        return res.ok ? res.json() : null;
+      })
       .then((data) => {
-        if (data) setReport(data);
+        if (data) {
+          setReport(data);
+          if (data.adminVerification?.verifiedBy) {
+            setVerifierName(data.adminVerification.verifiedBy);
+          }
+          if (data.adminVerification?.adminNotes) {
+            setAdminNotes(data.adminVerification.adminNotes);
+          }
+        }
       })
       .finally(() => setLoading(false));
-  }, [sessionId]);
+  }, [sessionId, shareToken]);
+
+  const handleToggleVerification = async (verified: boolean) => {
+    if (!report) return;
+    setVerifying(true);
+    try {
+      const res = await fetch(`/api/report/${sessionId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          verified,
+          verifiedBy: verifierName.trim() || "Administrator",
+          adminNotes: adminNotes.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.adminVerification) {
+        setReport({ ...report, adminVerification: data.adminVerification });
+      }
+    } catch (e) {
+      console.error("Failed updating verification:", e);
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -127,34 +198,125 @@ export default function ScreeningReportPage() {
     );
   }
 
+  if (authError) {
+    return (
+      <div className="max-w-xl mx-auto my-20 p-8 glass-panel border border-rose-500/30 rounded-2xl text-center space-y-4">
+        <Lock className="w-10 h-10 text-rose-400 mx-auto" />
+        <h2 className="text-lg font-bold text-white">
+          Access Restricted — Administrator Verification Required
+        </h2>
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Evaluation reports cannot be viewed from a participant link. Only verified Administrators or stakeholders with an official shared report link can view this report.
+        </p>
+      </div>
+    );
+  }
+
   if (!report) {
     return (
       <div className="max-w-xl mx-auto my-20 p-8 glass-panel border border-slate-800 rounded-2xl text-center space-y-4">
         <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
-        <h2 className="text-lg font-bold text-white">
-          Report Not Found
-        </h2>
+        <h2 className="text-lg font-bold text-white">Report Not Found</h2>
         <p className="text-xs text-slate-400">
-          No screening report was found for session ID <code className="text-indigo-400 font-mono">{sessionId}</code>.
+          No screening report was found for session ID{" "}
+          <code className="text-indigo-400 font-mono">{sessionId}</code>.
         </p>
         <Link
-          href="/owner"
+          href="/owner/dashboard"
           className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl"
         >
-          <ArrowLeft className="w-4 h-4" /> Back to Owner Studio
+          <ArrowLeft className="w-4 h-4" /> Back to Admin Dashboard
         </Link>
       </div>
     );
   }
 
+  const isAdminMode = report.accessMode === "admin";
+  const stakeholderUrl =
+    typeof window !== "undefined" && report.shareToken
+      ? `${window.location.origin}/report/${sessionId}?shareToken=${encodeURIComponent(report.shareToken)}`
+      : typeof window !== "undefined"
+      ? window.location.href
+      : "";
+
   const verdictBadgeStyle = (status: string) => {
-    if (status.includes("HIGHLY_QUALIFIED") || status.includes("LOW_RISK") || status.includes("QUALIFIED") || status.includes("HIGH ALIGNMENT")) {
+    if (
+      status.includes("HIGHLY_QUALIFIED") ||
+      status.includes("LOW_RISK") ||
+      status.includes("QUALIFIED") ||
+      status.includes("HIGH ALIGNMENT")
+    ) {
       return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
     }
     if (status.includes("CAVEATS") || status.includes("MODERATE") || status.includes("MEDIUM")) {
       return "bg-amber-500/15 text-amber-400 border-amber-500/30";
     }
     return "bg-rose-500/15 text-rose-400 border-rose-500/30";
+  };
+
+  // Prepare Visual Chart Data
+  const radarData = (report.category_insights || []).map((c) => ({
+    subject: c.category.length > 20 ? c.category.slice(0, 18) + "…" : c.category,
+    fullSubject: c.category,
+    score: Number(c.score) || 0,
+    fullMark: 100,
+  }));
+
+  const questionBarData =
+    (report.questionScorecards || []).length > 0
+      ? (report.questionScorecards || []).map((q, idx) => ({
+          name: `Q${idx + 1}`,
+          category: q.category,
+          Earned: q.pointsAwarded ?? 0,
+          Max: q.maxPoints ?? 25,
+        }))
+      : (report.category_insights || []).map((c, idx) => ({
+          name: `P${idx + 1}`,
+          category: c.category,
+          Earned: c.score,
+          Max: 100,
+        }));
+
+  const positiveCount = report.positive_indicators?.length || 0;
+  const riskCount = report.negative_indicators_and_gaps?.length || 0;
+  const signalPieData = [
+    { name: "Positive Signals", value: Math.max(positiveCount, 0) },
+    { name: "Gaps / Risks", value: Math.max(riskCount, 0) },
+  ].filter((d) => d.value > 0);
+  if (signalPieData.length === 0) {
+    signalPieData.push({ name: "Baseline Evaluated", value: 1 });
+  }
+
+  const buildShareTextSummary = () => {
+    const verificationText = report.adminVerification?.verified
+      ? `Verified by ${report.adminVerification.verifiedBy || "Administrator"}`
+      : "Pending Admin Verification";
+    return [
+      `DiagnosticOS Screening Report — ${report.campaignMeta?.title}`,
+      `Candidate / Participant: ${report.candidate_name || "Participant"}`,
+      `Session ID: ${report.sessionId}`,
+      `AI Fit Score: ${report.overall_score}/100 | Rubric Points: ${report.totalPointsEarned ?? "N/A"}/${report.totalPointsPossible ?? "N/A"} (${report.pointsPercentage ?? "N/A"}%)`,
+      `Verdict: ${report.verdict_status?.replace(/_/g, " ")} (${verificationText})`,
+      ``,
+      `Executive Summary:`,
+      `${report.executive_summary}`,
+      ``,
+      `View Full Interactive Report & Charts:`,
+      `${stakeholderUrl}`,
+    ].join("\n");
+  };
+
+  const handleShareEmail = () => {
+    const subject = encodeURIComponent(
+      `Screening Report: ${report.candidate_name || "Participant"} — ${report.campaignMeta?.title} (${report.overall_score}/100)`
+    );
+    const body = encodeURIComponent(buildShareTextSummary());
+    window.location.href = `mailto:?subject=${subject}&body=${body}`;
+  };
+
+  const handleShareWhatsApp = () => {
+    const text = encodeURIComponent(buildShareTextSummary());
+    window.open(`https://wa.me/?text=${text}`, "_blank", "noopener,noreferrer");
   };
 
   const handleExportMarkdown = () => {
@@ -165,6 +327,7 @@ export default function ScreeningReportPage() {
 **Candidate / Participant:** ${report.candidate_name || "Anonymous Participant"}
 **Session:** ${report.sessionId}
 **Generated:** ${report.generatedAt}
+**Admin Verification:** ${report.adminVerification?.verified ? `Verified by ${report.adminVerification.verifiedBy} at ${report.adminVerification.verifiedAt}` : "Pending Administrator Verification"}
 
 ## Verdict: ${report.verdict_status}
 - **AI Qualitative Rating:** ${report.overall_score}/100
@@ -174,38 +337,38 @@ export default function ScreeningReportPage() {
 ${report.executive_summary}
 
 ## Rubric Question Scorecards
-${(report.questionScorecards || []).map(sc => `### [${sc.isMandatory ? 'Mandatory' : 'Optional'}] ${sc.category} (${sc.pointsAwarded}/${sc.maxPoints} pts)
+${(report.questionScorecards || []).map((sc, i) => `### Q${i + 1} [${sc.isMandatory ? "Mandatory" : "Optional"}] ${sc.category} (${sc.pointsAwarded}/${sc.maxPoints} pts)
 - **Question:** ${sc.questionText}
-- **Points Awarded:** ${sc.pointsAwarded}/${sc.maxPoints} pts
-- **Rubric Assessment:** ${sc.scoringExplanation || sc.rubricEvaluation}`).join('\n\n')}
+- **Answer:** ${sc.candidateAnswer || ""}
+${sc.candidateComments ? `- **Comments:** ${sc.candidateComments}\n` : ""}- **Points Awarded:** ${sc.pointsAwarded}/${sc.maxPoints} pts
+- **Rubric Assessment:** ${sc.scoringExplanation || sc.rubricEvaluation}`).join("\n\n")}
 
 ## Positive Indicators (${report.positive_indicators?.length || 0})
-${(report.positive_indicators || []).map(p => `- **[${p.category}] ${p.title}**: ${p.evidence}`).join('\n')}
+${(report.positive_indicators || []).map((p) => `- **[${p.category}] ${p.title}**: ${p.evidence}`).join("\n")}
 
 ## Negative Indicators & Gaps (${report.negative_indicators_and_gaps?.length || 0})
-${(report.negative_indicators_and_gaps || []).map(n => `- **[${n.severity}] ${n.title}**: ${n.detail}`).join('\n')}
+${(report.negative_indicators_and_gaps || []).map((n) => `- **[${n.severity}] ${n.title}**: ${n.detail}`).join("\n")}
 
 ## Category Insights
-${(report.category_insights || []).map(c => `### ${c.category} (${c.score}/100 - ${c.risk_or_confidence_label})
+${(report.category_insights || []).map((c) => `### ${c.category} (${c.score}/100 - ${c.risk_or_confidence_label})
 ${c.digested_narrative}
-Metrics: ${c.key_entities_and_metrics?.join(', ')}`).join('\n\n')}
+Metrics: ${c.key_entities_and_metrics?.join(", ")}`).join("\n\n")}
 
 ## Strategic Recommendations
-${(report.strategic_options || []).map(o => `### ${o.option_label} (${o.fit_tag})
+${(report.strategic_options || []).map((o) => `### ${o.option_label} (${o.fit_tag})
 ${o.rationale}
-${o.recommended_actions?.map(a => `* ${a}`).join('\n')}`).join('\n\n')}
+${o.recommended_actions?.map((a) => `* ${a}`).join("\n")}`).join("\n\n")}
 
 ## Progressive Roadmap
-${(report.progressive_roadmap || []).map(r => `### ${r.phase} (${r.timeframe})
-${r.objectives?.map(obj => `* ${obj}`).join('\n')}`).join('\n\n')}
+${(report.progressive_roadmap || []).map((r) => `### ${r.phase} (${r.timeframe})
+${r.objectives?.map((obj) => `* ${obj}`).join("\n")}`).join("\n\n")}
 
 ## Transcript
-${(report.annotatedTranscript || []).map(t => `### Turn ${t.turnIndex}: ${t.questionText}
+${(report.annotatedTranscript || []).map((t) => `### Turn ${t.turnIndex}: ${t.questionText}
 Participant: "${t.rawInput}"
-${t.normalizedInput !== t.rawInput ? `Normalized: "${t.normalizedInput}"\n` : ''}AI Digested: ${t.digestedSummary}
-Sentiment: ${t.sentimentFlag}`).join('\n\n')}
+${t.candidateComments ? `Comments: "${t.candidateComments}"\n` : ""}${t.normalizedInput !== t.rawInput ? `Normalized: "${t.normalizedInput}"\n` : ""}AI Digested: ${t.digestedSummary}
+Sentiment: ${t.sentimentFlag}`).join("\n\n")}
 `;
-
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -215,41 +378,194 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
     URL.revokeObjectURL(url);
   };
 
+  const handleExportCsv = () => {
+    const escapeCsv = (val: any) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = [
+      ["Session ID", "Candidate", "Campaign", "Category", "Question", "Mandatory", "Points Awarded", "Max Points", "Candidate Answer", "Comments", "Rubric Evaluation"],
+      ...(report.questionScorecards || []).map((sc) => [
+        report.sessionId,
+        report.candidate_name || "Participant",
+        report.campaignMeta?.title,
+        sc.category,
+        sc.questionText,
+        sc.isMandatory ? "Yes" : "No",
+        sc.pointsAwarded,
+        sc.maxPoints,
+        sc.candidateAnswer || "",
+        sc.candidateComments || "",
+        sc.scoringExplanation || sc.rubricEvaluation,
+      ]),
+    ];
+    const csvContent = rows.map((r) => r.map(escapeCsv).join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `scorecard_${sessionId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportJson = () => {
+    const cleanPayload = { ...report };
+    delete cleanPayload.shareToken;
+    const blob = new Blob([JSON.stringify(cleanPayload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `report_${sessionId}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="min-h-screen py-6 px-4 print:py-0">
-      <div className="max-w-5xl mx-auto space-y-8">
+      <div className="max-w-6xl mx-auto space-y-6">
         {/* Top Action Bar */}
-        <div className="flex items-center justify-between print:hidden">
-          <Link
-            href="/owner"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" /> Back to Owner Studio
-          </Link>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleExportMarkdown}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700/80 transition-colors"
+        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+          {isAdminMode ? (
+            <Link
+              href="/owner/dashboard"
+              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors"
             >
-              <Download className="w-3.5 h-3.5" /> Export Markdown
+              <ArrowLeft className="w-4 h-4" /> Back to Admin Dashboard
+            </Link>
+          ) : (
+            <div className="inline-flex items-center gap-2 text-xs text-indigo-300 bg-indigo-950/40 border border-indigo-500/30 px-3 py-1.5 rounded-xl">
+              <ShieldCheck className="w-4 h-4" />
+              <span>Shared Stakeholder Report (Read-Only)</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdminMode && (
+              <button
+                type="button"
+                onClick={() => setShowSharePanel(!showSharePanel)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-md transition-all"
+              >
+                <Share2 className="w-3.5 h-3.5" /> Share to Interested Party
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleExportMarkdown}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700/80 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" /> Markdown
             </button>
             <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700/80 transition-colors"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> CSV
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700/80 transition-colors"
+            >
+              <FileJson className="w-3.5 h-3.5" /> JSON
+            </button>
+            <button
+              type="button"
               onClick={() => window.print()}
               className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-md transition-all"
             >
-              <Printer className="w-4 h-4" /> Print / Export PDF
+              <Printer className="w-4 h-4" /> Print / PDF
             </button>
           </div>
         </div>
 
-        {/* SECTION 1: Executive Summary & DUAL SCORE HERO (Points + AI Rating) */}
+        {/* Multi-Channel Share Drawer (Admin Only) */}
+        {isAdminMode && showSharePanel && (
+          <div className="glass-panel p-5 rounded-2xl border border-emerald-500/40 bg-emerald-950/10 space-y-4 print:hidden">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
+                <Share2 className="w-4 h-4" />
+                <span>Share Report with Interested Parties (Hiring Panel / Client / Management)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSharePanel(false)}
+                className="text-xs text-slate-400 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={stakeholderUrl}
+                className="flex-1 min-w-[240px] px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono text-emerald-300"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(stakeholderUrl);
+                  setCopiedShareLink(true);
+                  setTimeout(() => setCopiedShareLink(false), 2000);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5"
+              >
+                {copiedShareLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedShareLink ? "Link Copied!" : "Copy Secure Link"}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleShareEmail}
+                className="px-3.5 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Share via Email</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleShareWhatsApp}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Share via WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(buildShareTextSummary());
+                  setCopiedSummary(true);
+                  setTimeout(() => setCopiedSummary(false), 2000);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5"
+              >
+                {copiedSummary ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSummary ? "Copied Brief!" : "Copy Brief for Slack / Teams"}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* EXECUTIVE HEADER & KPI STRIP */}
         <section className="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border border-slate-800">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-6">
             <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-indigo-400 mb-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-indigo-400 mb-1">
                 <span>{report.campaignMeta?.domainCategory}</span>
                 <span>•</span>
                 <span>{report.campaignMeta?.audienceType}</span>
+                {report.adminVerification?.verified ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px]">
+                    <BadgeCheck className="w-3 h-3" /> Verified by {report.adminVerification.verifiedBy || "Admin"}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30 text-[10px]">
+                    Pending Admin Verification
+                  </span>
+                )}
               </div>
               <h1 className="text-2xl font-extrabold text-white">
                 {report.campaignMeta?.title} — Analytical Report
@@ -266,43 +582,250 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
               </p>
             </div>
 
-            {/* DUAL SCORE CONTAINER */}
-            <div className="flex items-center gap-4">
-              {/* Grading Points Gauge */}
-              {report.totalPointsPossible !== undefined && (
-                <div className="p-3 rounded-2xl bg-slate-900/80 border border-amber-500/30 text-right">
-                  <div className="text-[10px] uppercase font-bold text-amber-400 flex items-center justify-end gap-1">
-                    <Award className="w-3 h-3" /> Rubric Points
-                  </div>
-                  <div className="text-2xl font-extrabold text-amber-300 mt-0.5">
-                    {report.totalPointsEarned}
-                    <span className="text-xs font-normal text-slate-400">
-                      /{report.totalPointsPossible} ({report.pointsPercentage}%)
-                    </span>
-                  </div>
-                </div>
-              )}
+            {/* Verdict Pill */}
+            <span
+              className={`px-4 py-2 rounded-2xl text-xs font-bold border uppercase tracking-wider ${verdictBadgeStyle(
+                report.verdict_status || ""
+              )}`}
+            >
+              {report.verdict_status?.replace(/_/g, " ")}
+            </span>
+          </div>
 
-              {/* AI Qualitative Rating */}
-              <div className="p-3 rounded-2xl bg-slate-900/80 border border-indigo-500/30 text-right">
-                <div className="text-[10px] uppercase font-bold text-indigo-400 flex items-center justify-end gap-1">
-                  <Sparkles className="w-3 h-3" /> AI Model Fit
-                </div>
-                <div className="text-2xl font-extrabold text-white mt-0.5">
-                  {report.overall_score}
-                  <span className="text-xs font-normal text-slate-400">/100</span>
-                </div>
+          {/* TOP ANALYTICS DASHBOARD: KPI SUMMARY CARDS */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-2xl bg-slate-950/70 border border-indigo-500/30 space-y-1">
+              <div className="text-[11px] uppercase font-bold text-indigo-400 flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5" /> AI Fit Score
               </div>
+              <div className="text-3xl font-extrabold text-white">
+                {report.overall_score}
+                <span className="text-xs font-normal text-slate-400">/100</span>
+              </div>
+              <div className="text-[11px] text-slate-400">Overall diagnostic rating</div>
+            </div>
 
-              <span
-                className={`px-3.5 py-2 rounded-2xl text-xs font-bold border uppercase tracking-wider ${verdictBadgeStyle(
-                  report.verdict_status || ""
-                )}`}
-              >
-                {report.verdict_status?.replace(/_/g, " ")}
-              </span>
+            <div className="p-4 rounded-2xl bg-slate-950/70 border border-amber-500/30 space-y-1">
+              <div className="text-[11px] uppercase font-bold text-amber-400 flex items-center gap-1">
+                <Award className="w-3.5 h-3.5" /> Rubric Score
+              </div>
+              <div className="text-3xl font-extrabold text-amber-300">
+                {report.pointsPercentage ?? report.overall_score}%
+              </div>
+              <div className="text-[11px] text-slate-400">
+                {report.totalPointsEarned ?? 0} / {report.totalPointsPossible ?? 100} points earned
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-950/70 border border-emerald-500/30 space-y-1">
+              <div className="text-[11px] uppercase font-bold text-emerald-400 flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Evidence Signals
+              </div>
+              <div className="text-3xl font-extrabold text-emerald-300">
+                {positiveCount}
+                <span className="text-sm font-semibold text-rose-400 ml-2">/ {riskCount} risks</span>
+              </div>
+              <div className="text-[11px] text-slate-400">Verified positive vs gap flags</div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-950/70 border border-cyan-500/30 space-y-1">
+              <div className="text-[11px] uppercase font-bold text-cyan-400 flex items-center gap-1">
+                <BarChart3 className="w-3.5 h-3.5" /> Questions & Mode
+              </div>
+              <div className="text-3xl font-extrabold text-cyan-300">
+                {report.questionScorecards?.length || report.annotatedTranscript?.length || 0}
+                <span className="text-xs font-semibold uppercase text-slate-400 ml-2">
+                  ({report.modality || "voice"})
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Gatekeeper: {report.gatekeeperSummary?.passed ? "PASSED" : "FLAGGED"}
+              </div>
             </div>
           </div>
+
+          {/* TOP ANALYTICS GRAPHS (Visual Review Dashboard above Detailed Content) */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
+            {/* Graph 1: Category Competency Radar */}
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+              <div className="text-xs font-bold text-white flex items-center justify-between">
+                <span>Competency & Pillar Radar</span>
+                <span className="text-[10px] text-indigo-400 font-mono">0–100 Scale</span>
+              </div>
+              <div className="h-60 w-full">
+                {radarData.length >= 3 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
+                      <PolarGrid stroke="#334155" />
+                      <PolarAngleAxis dataKey="subject" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                      <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fill: "#64748b", fontSize: 9 }} />
+                      <Radar
+                        name="Score"
+                        dataKey="score"
+                        stroke="#6366f1"
+                        fill="#6366f1"
+                        fillOpacity={0.4}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#0f172a",
+                          borderColor: "#334155",
+                          borderRadius: "8px",
+                          fontSize: "12px",
+                          color: "#f8fafc",
+                        }}
+                      />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={radarData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                      <XAxis dataKey="subject" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                      <YAxis domain={[0, 100]} tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#0f172a",
+                          borderColor: "#334155",
+                          borderRadius: "8px",
+                          fontSize: "12px",
+                        }}
+                      />
+                      <Bar dataKey="score" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </div>
+
+            {/* Graph 2: Question-by-Question Points Bar Chart */}
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+              <div className="text-xs font-bold text-white flex items-center justify-between">
+                <span>Question Scoring Breakdown</span>
+                <span className="text-[10px] text-amber-400 font-mono">Earned vs Max</span>
+              </div>
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={questionBarData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="name" tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                    <YAxis tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        borderColor: "#334155",
+                        borderRadius: "8px",
+                        fontSize: "12px",
+                        color: "#f8fafc",
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    <Bar dataKey="Earned" fill="#22d3ee" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="Max" fill="#334155" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Graph 3: Signal Health Donut Chart */}
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+              <div className="text-xs font-bold text-white flex items-center justify-between">
+                <span>Positive vs Risk Signal Balance</span>
+                <span className="text-[10px] text-emerald-400 font-mono">Evidence Ratio</span>
+              </div>
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={signalPieData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={45}
+                      outerRadius={72}
+                      paddingAngle={4}
+                    >
+                      {signalPieData.map((_, index) => (
+                        <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        borderColor: "#334155",
+                        borderRadius: "8px",
+                        fontSize: "12px",
+                        color: "#f8fafc",
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* ADMINISTRATOR VERIFICATION WORKFLOW PANEL */}
+          {isAdminMode && (
+            <div className="p-4 rounded-2xl bg-slate-900/80 border border-indigo-500/30 space-y-3 print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <BadgeCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Administrator Report Verification Control</span>
+                </div>
+                {report.adminVerification?.verified && report.adminVerification.verifiedAt && (
+                  <span className="text-[11px] text-emerald-300 font-mono">
+                    Verified on {new Date(report.adminVerification.verifiedAt).toLocaleString()}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  value={verifierName}
+                  onChange={(e) => setVerifierName(e.target.value)}
+                  placeholder="Verifier Name (e.g., HR Admin)"
+                  className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                />
+                <input
+                  type="text"
+                  value={adminNotes}
+                  onChange={(e) => setAdminNotes(e.target.value)}
+                  placeholder="Administrator verification notes or panel decision..."
+                  className="md:col-span-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={verifying}
+                  onClick={() => handleToggleVerification(true)}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{report.adminVerification?.verified ? "Update Admin Verification" : "Verify & Approve Report"}</span>
+                </button>
+                {report.adminVerification?.verified && (
+                  <button
+                    type="button"
+                    disabled={verifying}
+                    onClick={() => handleToggleVerification(false)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs"
+                  >
+                    Revoke Verification
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!isAdminMode && report.adminVerification?.verified && report.adminVerification.adminNotes && (
+            <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-xs text-emerald-200">
+              <strong>Administrator Note ({report.adminVerification.verifiedBy}):</strong>{" "}
+              {report.adminVerification.adminNotes}
+            </div>
+          )}
 
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
@@ -348,7 +871,7 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
             )}
         </section>
 
-        {/* SECTION: QUESTION SCORECARD TABLE (Mandatory vs Optional + Points Earned) */}
+        {/* SECTION: QUESTION SCORECARD TABLE */}
         {report.questionScorecards && report.questionScorecards.length > 0 && (
           <section className="glass-panel rounded-3xl p-6 sm:p-8 space-y-4 border border-slate-800">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -357,7 +880,7 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
                   <Award className="w-4 h-4 text-amber-400" /> Rubric Question Scorecards & Grading Points
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Detailed evaluation of candidate/customer responses against configured grading criteria.
+                  Detailed evaluation of candidate/customer answers, comments, and voice recordings against configured criteria.
                 </p>
               </div>
               <div className="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-900/40 px-3 py-1 rounded-xl">
@@ -398,14 +921,26 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
                     "{sc.questionText}"
                   </div>
 
+                  {sc.candidateAnswer && (
+                    <div className="text-xs text-slate-200 bg-slate-900/90 p-2.5 rounded-lg border border-slate-800">
+                      <strong className="text-cyan-400">Participant Answer:</strong> {sc.candidateAnswer}
+                    </div>
+                  )}
+
+                  {sc.candidateComments && (
+                    <div className="text-xs text-indigo-200 bg-indigo-950/20 p-2.5 rounded-lg border border-indigo-900/40">
+                      <strong className="text-indigo-400">Additional Comments:</strong> {sc.candidateComments}
+                    </div>
+                  )}
+
                   <div className="text-xs text-slate-300 bg-slate-900/70 p-2.5 rounded-lg border border-slate-800 space-y-2">
                     <div>
                       <strong className="text-amber-400">Rubric Feedback:</strong> {sc.scoringExplanation || sc.rubricEvaluation}
                     </div>
-                    {(sc as any).audioDataUrl && (
+                    {sc.audioDataUrl && (
                       <div className="pt-1 flex items-center gap-2">
                         <span className="text-[11px] text-cyan-400 font-semibold">Voice Recording:</span>
-                        <audio controls src={(sc as any).audioDataUrl} className="h-7 max-w-xs" />
+                        <audio controls src={sc.audioDataUrl} className="h-7 max-w-xs" />
                       </div>
                     )}
                   </div>
@@ -624,7 +1159,7 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
           )}
         </section>
 
-        {/* SECTION 5: Annotated Transcript with ASR Normalization Highlights */}
+        {/* SECTION 5: Annotated Transcript */}
         <section className="glass-panel rounded-3xl p-6 sm:p-8 space-y-4 border border-slate-800">
           <div className="border-b border-slate-800 pb-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -632,7 +1167,7 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
               Annotated Full Verbatim Transcript
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Every turn preserves verbatim raw audio, domain normalization, and structured digestion.
+              Every turn preserves verbatim raw response, participant comments, domain normalization, and structured digestion.
             </p>
           </div>
 
@@ -672,6 +1207,13 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
                       {turn.rawInput}"
                     </div>
 
+                    {turn.candidateComments && (
+                      <div className="text-xs text-indigo-200">
+                        <strong className="text-cyan-400">Comments:</strong>{" "}
+                        {turn.candidateComments}
+                      </div>
+                    )}
+
                     {hasCorrection && (
                       <div className="text-[11px] text-amber-300 bg-amber-950/20 p-2 rounded border border-amber-900/30 flex items-center gap-1.5">
                         <span>ASR Normalized:</span>
@@ -691,5 +1233,32 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
         </section>
       </div>
     </div>
+  );
+}
+
+function ReportPageWrapper() {
+  const params = useParams();
+  const searchParams = useSearchParams();
+  const sessionId = params?.sessionId as string;
+  const shareToken = searchParams?.get("shareToken");
+
+  return (
+    <AdminAuthGate allowShareToken={shareToken} sessionId={sessionId}>
+      <ScreeningReportContent />
+    </AdminAuthGate>
+  );
+}
+
+export default function ScreeningReportPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-4xl mx-auto py-20 text-center text-slate-400">
+          Loading analytical screening report...
+        </div>
+      }
+    >
+      <ReportPageWrapper />
+    </Suspense>
   );
 }

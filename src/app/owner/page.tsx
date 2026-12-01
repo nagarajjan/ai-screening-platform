@@ -27,6 +27,7 @@ import {
 import Link from "next/link";
 import { UseCaseType, ParticipantRosterItem, DescriptionContext } from "@/types";
 import AdminModelSettingsModal from "@/components/AdminModelSettingsModal";
+import AdminAuthGate from "@/components/AdminAuthGate";
 
 const USE_CASE_PRESETS = [
   {
@@ -67,7 +68,7 @@ const USE_CASE_PRESETS = [
   }
 ];
 
-export default function OwnerStudioPage() {
+function OwnerStudioContent() {
   const [selectedUseCase, setSelectedUseCase] = useState<UseCaseType>("CANDIDATE_INTERVIEW");
   const [domainCategory, setDomainCategory] = useState(USE_CASE_PRESETS[0].domain);
   const [customDomain, setCustomDomain] = useState("");
@@ -956,5 +957,13 @@ export default function OwnerStudioPage() {
         />
       </div>
     </div>
+  );
+}
+
+export default function OwnerStudioPage() {
+  return (
+    <AdminAuthGate>
+      <OwnerStudioContent />
+    </AdminAuthGate>
   );
 }

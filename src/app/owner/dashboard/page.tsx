@@ -23,9 +23,10 @@ import {
 } from 'lucide-react';
 import { Campaign, Session, ScreeningReport } from '@/types';
 import AdminModelSettingsModal from '@/components/AdminModelSettingsModal';
+import AdminAuthGate from '@/components/AdminAuthGate';
 import { Settings, Cpu } from 'lucide-react';
 
-export default function OwnerDashboardPage() {
+function OwnerDashboardContent() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [reports, setReports] = useState<ScreeningReport[]>([]);
@@ -398,5 +399,13 @@ export default function OwnerDashboardPage() {
         onClose={() => setIsModelModalOpen(false)}
       />
     </div>
+  );
+}
+
+export default function OwnerDashboardPage() {
+  return (
+    <AdminAuthGate>
+      <OwnerDashboardContent />
+    </AdminAuthGate>
   );
 }

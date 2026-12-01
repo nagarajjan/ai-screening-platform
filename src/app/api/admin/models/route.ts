@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAIConfig, saveAdminAIConfig } from "@/lib/ai-client";
 import { SUPPORTED_MODELS } from "@/types/models";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: "Administrator authentication required" }, { status: 401 });
+    }
     const config = getAdminAIConfig();
 
     // Mask API keys for security in UI responses (e.g. sk-...abcd)
@@ -43,6 +47,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: "Administrator authentication required" }, { status: 401 });
+    }
     const body = await req.json();
     const { selectedModelId, apiKeys, temperature } = body;
 

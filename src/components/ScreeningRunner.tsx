@@ -90,6 +90,7 @@ interface DigestedNote {
   maxPoints?: number;
   scoringExplanation?: string;
   isMandatory?: boolean;
+  candidateComments?: string;
   audioDataUrl?: string;
 }
 
@@ -125,6 +126,7 @@ export default function ScreeningRunner({
     Array<{ role: "agent" | "user"; text: string; badge?: string }>
   >([]);
   const [inputText, setInputText] = useState("");
+  const [commentsText, setCommentsText] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [micErrorMsg, setMicErrorMsg] = useState<string>("");
@@ -665,7 +667,9 @@ export default function ScreeningRunner({
     }
 
     committedTextRef.current = "";
+    const turnComments = commentsText.trim();
     setInputText("");
+    setCommentsText("");
     const capturedAudioUrl = recordedAudioDataUrlRef.current;
     recordedAudioDataUrlRef.current = undefined;
     if (recordedAudioUrl) {
@@ -676,7 +680,7 @@ export default function ScreeningRunner({
 
     const updatedHistory = [
       ...messages,
-      { role: "user" as const, text: userMessage },
+      { role: "user" as const, text: turnComments ? `${userMessage}\n\n[Comments: ${turnComments}]` : userMessage },
     ];
     setMessages(updatedHistory);
     setIsProcessing(true);
@@ -691,7 +695,7 @@ export default function ScreeningRunner({
           objective: campaign.objective,
           agentPersona: campaign.agent_persona,
           question: activeQuestion,
-          userInput: userMessage,
+          userInput: turnComments ? `${userMessage} (Additional Comments: ${turnComments})` : userMessage,
           asrNormalizationMap: campaign.asr_normalization_map,
           priorHistory: updatedHistory,
         }),
@@ -729,6 +733,7 @@ export default function ScreeningRunner({
           maxPoints: activeQuestion.maxPoints ?? 25,
           scoringExplanation: data.scoring_explanation,
           isMandatory: activeQuestion.isMandatory !== false,
+          ...(turnComments ? { candidateComments: turnComments } : {}),
           ...(capturedAudioUrl ? { audioDataUrl: capturedAudioUrl } : {})
         };
         const nextNotes = [...digestedNotes, newNote];
@@ -773,54 +778,8 @@ export default function ScreeningRunner({
     const nowIso = new Date().toISOString();
     const currentModality = modalityRef.current.toLowerCase() as "voice" | "text";
 
-    const persistReportLocally = (reportPayload: any) => {
-      if (typeof window === "undefined") return;
-      try {
-        localStorage.setItem(`report_${sessionId}`, JSON.stringify(reportPayload));
-
-        // Maintain local index for Owner Dashboard fallback when running in ephemeral serverless environments
-        const existingSessions = JSON.parse(localStorage.getItem("ai_screening_local_sessions") || "[]");
-        const localSession = {
-          id: sessionId,
-          campaignSlug: campaign.slug,
-          participantName: participantName || "Participant",
-          participantEmail: participantEmail || "",
-          participantRole: participantRole || "",
-          modality: currentModality,
-          status: "COMPLETED",
-          stage1Answers: gatekeeperData,
-          currentQuestionIndex: finalNotes.length,
-          createdAt: nowIso,
-          completedAt: nowIso,
-        };
-        localStorage.setItem(
-          "ai_screening_local_sessions",
-          JSON.stringify([localSession, ...existingSessions.filter((s: any) => s.id !== sessionId)])
-        );
-
-        const existingReports = JSON.parse(localStorage.getItem("ai_screening_local_reports") || "[]");
-        const localReportSummary = {
-          id: `rep_${sessionId}`,
-          sessionId,
-          campaignSlug: campaign.slug,
-          candidateName: participantName || "Participant",
-          overallStatus: reportPayload.verdict_status?.includes("QUALIFIED")
-            ? "QUALIFIED / LOW RISK"
-            : "CONDITIONAL / MODERATE RISK",
-          overallScore: reportPayload.overall_score || reportPayload.pointsPercentage || 85,
-          createdAt: nowIso,
-        };
-        localStorage.setItem(
-          "ai_screening_local_reports",
-          JSON.stringify([localReportSummary, ...existingReports.filter((r: any) => r.sessionId !== sessionId)])
-        );
-      } catch (storageErr) {
-        console.warn("Could not cache report in localStorage:", storageErr);
-      }
-    };
-
     try {
-      const res = await fetch("/api/report/generate", {
+      await fetch("/api/report/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -839,9 +798,6 @@ export default function ScreeningRunner({
           })),
         }),
       });
-
-      const report = await res.json();
-      persistReportLocally(report);
 
       setCompletedInterviewId(sessionId);
       setCompletedTimestamp(nowIso);
@@ -906,7 +862,7 @@ export default function ScreeningRunner({
         <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-left flex items-start gap-3">
           <ShieldCheck className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
           <div className="text-xs text-slate-400 leading-relaxed">
-            <strong className="text-slate-200">Confidentiality Notice:</strong> Detailed diagnostic scores, rubric grading points, and full analytical reports are routed directly to authorized management reviewers and administrators. You may save your <strong>Interview Reference ID</strong> for future correspondence.
+            <strong className="text-slate-200">Administrator-Only Review:</strong> Detailed evaluation scores, diagnostic reports, and analytics are restricted exclusively to authorized Administrators for verification. You may save your <strong>Interview Reference ID</strong> for correspondence and close this window now.
           </div>
         </div>
 
@@ -919,16 +875,8 @@ export default function ScreeningRunner({
             }}
             className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5"
           >
-            <span>Copy Interview ID</span>
+            <span>Copy Interview Reference ID</span>
           </button>
-
-          <Link
-            href="/owner/dashboard"
-            className="px-4 py-2.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition-colors flex items-center gap-1.5"
-          >
-            <span>Admin / Management Login</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
         </div>
       </div>
     );
@@ -942,11 +890,9 @@ export default function ScreeningRunner({
           Screening Concluded
         </h2>
         <p className="text-sm text-slate-300">{disqualifyReason}</p>
-        <div className="pt-2">
-          <a href="/owner" className="inline-block px-5 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold hover:bg-slate-700">
-            Return to Owner Studio
-          </a>
-        </div>
+        <p className="text-xs text-slate-500">
+          Thank you for your time. You may now close this browser window.
+        </p>
       </div>
     );
   }
@@ -1211,9 +1157,9 @@ export default function ScreeningRunner({
   const isQuestionMandatory = activeQuestion?.isMandatory !== false;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Main Conversational Panel */}
-      <div className={`space-y-4 ${showNotesSidebar ? "lg:col-span-2" : "lg:col-span-3"}`}>
+    <div className="max-w-4xl mx-auto">
+      {/* Main Conversational Panel (Candidate View — Scoring & Internal Analytics Hidden) */}
+      <div className="space-y-4">
         <div className="glass-panel p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 border border-indigo-500/20">
           <div>
             <div className="flex items-center gap-2">
@@ -1229,11 +1175,6 @@ export default function ScreeningRunner({
               >
                 {isQuestionMandatory ? "Mandatory" : "Optional"}
               </span>
-              {activeQuestion?.maxPoints && (
-                <span className="text-[10px] text-amber-400 font-bold flex items-center gap-0.5">
-                  <Award className="w-3 h-3" /> {activeQuestion.maxPoints} pts
-                </span>
-              )}
             </div>
             <p className="text-[11px] text-indigo-300 mt-0.5">
               Question {currentQIndex + 1} of {campaign.insight_criteria.length} •{" "}
@@ -1286,13 +1227,6 @@ export default function ScreeningRunner({
                 <FastForward className="w-3.5 h-3.5" /> Skip Optional
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setShowNotesSidebar(!showNotesSidebar)}
-              className="text-xs px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white"
-            >
-              {showNotesSidebar ? "Hide Live Notes" : "Show Live Notes"}
-            </button>
           </div>
         </div>
 
@@ -1375,11 +1309,6 @@ export default function ScreeningRunner({
           <h1 className="text-base sm:text-lg font-bold text-white leading-snug">
             "{activeQuestion?.question}"
           </h1>
-          {activeQuestion?.scoringRubric && (
-            <div className="text-[11px] text-slate-400">
-              <strong className="text-amber-400">Target Criteria:</strong> {activeQuestion.scoringRubric.fullCreditCriteria}
-            </div>
-          )}
         </div>
 
         {/* VOICE INTERVIEW INTERACTIVE PODIUM */}
@@ -1487,6 +1416,20 @@ export default function ScreeningRunner({
               </div>
             )}
 
+            {/* Additional Comments Input (Voice Mode) */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-400 block">
+                Additional Comments or Clarifications (Optional):
+              </label>
+              <input
+                type="text"
+                value={commentsText}
+                onChange={(e) => setCommentsText(e.target.value)}
+                placeholder="Add any extra written comments, context, or links for the reviewer..."
+                className="w-full px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
             {/* Voice Control Buttons */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
@@ -1575,105 +1518,60 @@ export default function ScreeningRunner({
                     <span className="font-bold text-indigo-300">
                       Q{idx + 1} • {note.insightCategory}
                     </span>
-                    <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                      +{note.pointsAwarded ?? 25} pts
+                    <span className="text-[10px] font-semibold text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                      Recorded
                     </span>
                   </div>
                   <div className="text-slate-400 font-medium">"{note.questionText}"</div>
                   <div className="text-slate-200 bg-slate-950/60 p-2 rounded-lg border border-slate-800/60 leading-relaxed">
                     <strong className="text-cyan-400">Your Answer:</strong> "{note.rawInput}"
                   </div>
+                  {note.candidateComments && (
+                    <div className="text-slate-300 bg-slate-950/40 p-2 rounded-lg border border-slate-800/40">
+                      <strong className="text-indigo-300">Comments:</strong> {note.candidateComments}
+                    </div>
+                  )}
+                  {note.audioDataUrl && (
+                    <div className="pt-1">
+                      <audio controls src={note.audioDataUrl} className="h-7 max-w-xs" />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           </div>
         )}
         {modality === "TEXT" && (
-          <div className="flex items-center gap-2">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="Type your answer..."
+                className="flex-1 p-3 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white focus:outline-none focus:border-indigo-500"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSendTurn()}
+              />
+              <button
+                type="button"
+                disabled={isProcessing || !inputText.trim()}
+                onClick={handleSendTurn}
+                className="p-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-xl shadow-md transition-all shrink-0"
+                title="Submit typed answer"
+              >
+                <Send className="w-5 h-5" />
+              </button>
+            </div>
             <input
               type="text"
-              placeholder="Type your answer..."
-              className="flex-1 p-3 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white focus:outline-none focus:border-indigo-500"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSendTurn()}
+              value={commentsText}
+              onChange={(e) => setCommentsText(e.target.value)}
+              placeholder="Optional comments or extra notes for this question..."
+              className="w-full px-3 py-2 bg-slate-900/60 border border-slate-800/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
             />
-            <button
-              type="button"
-              disabled={isProcessing || !inputText.trim()}
-              onClick={handleSendTurn}
-              className="p-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-xl shadow-md transition-all shrink-0"
-              title="Submit typed answer"
-            >
-              <Send className="w-5 h-5" />
-            </button>
           </div>
         )}
       </div>
-
-      {/* Live Digested Notes Sidebar with Rubric Points */}
-      {showNotesSidebar && (
-        <div className="glass-panel rounded-3xl p-5 space-y-4 max-h-[600px] overflow-y-auto border border-slate-800">
-          <div className="border-b border-slate-800 pb-3">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-indigo-400" />
-              <span>Live Digested Insights & Points</span>
-            </h3>
-            <p className="text-[11px] text-slate-400">
-              Structured summaries and rubric scorecards recorded in real time.
-            </p>
-          </div>
-
-          {digestedNotes.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-500 italic">
-              Waiting for first validated response...
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {digestedNotes.map((note, idx) => (
-                <div key={idx} className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-indigo-300">{note.insightCategory}</span>
-                    <div className="flex items-center gap-1.5">
-                      {note.pointsAwarded !== undefined && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">
-                          +{note.pointsAwarded}/{note.maxPoints || 25} pts
-                        </span>
-                      )}
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                          note.sentimentFlag === "POSITIVE"
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                            : note.sentimentFlag === "NEGATIVE_RISK"
-                            ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                            : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                        }`}
-                      >
-                        {note.sentimentFlag}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">{note.digestedSummary}</p>
-                  {note.scoringExplanation && (
-                    <div className="text-[11px] text-slate-400 italic">
-                      Rubric: {note.scoringExplanation}
-                    </div>
-                  )}
-                  {note.extractedEntities?.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {note.extractedEntities.map((ent, i) => (
-                        <span key={i} className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
-                          {ent}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

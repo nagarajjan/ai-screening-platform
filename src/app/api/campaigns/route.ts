@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getAllCampaigns, saveCampaign, getStorageStatus } from '@/lib/db';
 import { Campaign } from '@/types';
+import { isAdminAuthenticated } from '@/lib/admin-auth';
 
 export async function GET() {
   try {
+    const isAdmin = await isAdminAuthenticated();
+    if (!isAdmin) {
+      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    }
     const campaigns = await getAllCampaigns();
     const storage = getStorageStatus();
     return NextResponse.json({ success: true, campaigns, storage });
@@ -14,6 +19,10 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const isAdmin = await isAdminAuthenticated();
+    if (!isAdmin) {
+      return NextResponse.json({ success: false, error: 'Only administrators can publish campaigns and share links' }, { status: 401 });
+    }
     const body = await req.json();
     if (!body.title || !body.domainCategory) {
       return NextResponse.json({ success: false, error: 'Title and Domain Category are required' }, { status: 400 });

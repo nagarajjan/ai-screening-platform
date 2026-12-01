@@ -46,7 +46,7 @@ interface GenerateReportRequest {
   gatekeeperResponses: Record<string, unknown>;
   gatekeeperPassed: boolean;
   disqualifyReason?: string;
-  digestedTurns: Array<DigestedTurn & { audioDataUrl?: string }>;
+  digestedTurns: Array<DigestedTurn & { audioDataUrl?: string; candidateComments?: string }>;
 }
 
 export async function POST(req: NextRequest) {
@@ -98,6 +98,7 @@ export async function POST(req: NextRequest) {
         category: turn.insightCategory || "General",
         questionText: turn.questionText || `Question ${i+1}`,
         candidateAnswer: (turn.rawInput || turn.normalizedInput || "").replace(/^(understood[.,!]?\s*)?(thank you for (detailing|sharing|noting|clarifying)[^.!?]*[.!?]\s*)/i, "").trim(),
+        ...(turn.candidateComments ? { candidateComments: turn.candidateComments } : {}),
         isMandatory,
         maxPoints: maxPts,
         pointsAwarded: pts,
@@ -276,6 +277,7 @@ ${JSON.stringify(questionScorecards, null, 2)}
             pointsAwarded: t.pointsAwarded,
             maxPoints: t.maxPoints,
             scoringExplanation: t.scoringExplanation,
+            ...(t.candidateComments ? { candidateComments: t.candidateComments } : {}),
             ...(t.audioDataUrl ? { audioDataUrl: t.audioDataUrl } : {}),
             timestamp: t.timestamp || new Date().toISOString(),
           })
@@ -352,6 +354,9 @@ ${JSON.stringify(questionScorecards, null, 2)}
             shortTermFollowUp: compiledReport.progressive_roadmap?.[1]?.objectives || [],
             longTermMonitoring: compiledReport.progressive_roadmap?.[2]?.objectives || []
           },
+          adminVerification: {
+            verified: false
+          },
           createdAt: new Date().toISOString()
         },
         {
@@ -368,7 +373,14 @@ ${JSON.stringify(questionScorecards, null, 2)}
       console.warn("Could not persist report to db store:", e);
     }
 
-    return NextResponse.json(fullReportPayload);
+    // Never return confidential scores, diagnostics, or executive report payload to the candidate browser!
+    return NextResponse.json({
+      success: true,
+      sessionId,
+      generatedAt: fullReportPayload.generatedAt,
+      status: "SUBMITTED",
+      storage,
+    });
   } catch (error) {
     console.error("Error in /api/report/generate:", error);
     return NextResponse.json(

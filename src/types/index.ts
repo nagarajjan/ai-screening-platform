@@ -146,6 +146,7 @@ export interface TranscriptTurn {
   pointsAwarded?: number;
   maxPoints?: number;
   scoringExplanation?: string;
+  candidateComments?: string;
   audioDataUrl?: string;
   timestamp: string;
 }
@@ -216,12 +217,20 @@ export interface QuestionScorecard {
   category: string;
   questionText: string;
   candidateAnswer?: string;
+  candidateComments?: string;
   isMandatory: boolean;
   maxPoints: number;
   pointsAwarded: number;
   rubricEvaluation: string;
   scoringExplanation?: string;
   audioDataUrl?: string;
+}
+
+export interface AdminVerificationMeta {
+  verified: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  adminNotes?: string;
 }
 
 export interface ScreeningReport {
@@ -244,5 +253,6 @@ export interface ScreeningReport {
   categoryBreakdowns: CategoryBreakdown[];
   strategicRecommendations: StrategicRecommendations;
   progressiveRoadmap: ProgressiveRoadmap;
+  adminVerification?: AdminVerificationMeta;
   createdAt: string;
 }

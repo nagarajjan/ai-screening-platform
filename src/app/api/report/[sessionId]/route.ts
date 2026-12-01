@@ -1,14 +1,31 @@
 import { NextResponse } from 'next/server';
-import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId } from '@/lib/db';
+import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId, saveScreeningReport } from '@/lib/db';
+import { createReportShareToken, isAdminAuthenticated, verifyReportShareToken } from '@/lib/admin-auth';
 import fs from 'fs';
 import path from 'path';
 
 export async function GET(req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
     const { sessionId } = await params;
+    const { searchParams } = new URL(req.url);
+    const shareTokenParam = searchParams.get('shareToken');
+
+    const isAdmin = await isAdminAuthenticated();
+    const isStakeholder = verifyReportShareToken(sessionId, shareTokenParam);
+
+    if (!isAdmin && !isStakeholder) {
+      return NextResponse.json(
+        { error: 'Administrator verification or valid stakeholder share link is required to view this report.' },
+        { status: 401 }
+      );
+    }
+
+    const accessMode = isAdmin ? 'admin' : 'stakeholder';
+    const shareToken = isAdmin ? createReportShareToken(sessionId) : undefined;
 
     // Check seed files directly if matching sample-leader-001
     if (sessionId === 'sample-leader-001') {
+      const existingSavedSample = await getReportBySessionId(sessionId);
       try {
         const seedPath = path.join(process.cwd(), 'data', 'seeds', 'ai-adoption-leader.json');
         if (fs.existsSync(seedPath)) {
@@ -19,6 +36,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
 
           return NextResponse.json({
             sessionId: sample.session_id,
+            accessMode,
+            ...(shareToken ? { shareToken } : {}),
+            adminVerification: existingSavedSample?.adminVerification || { verified: false },
+            modality: 'voice',
             candidate_name: sample.candidate_name || "Nagarajan",
             generatedAt: new Date().toISOString(),
             campaignMeta: {
@@ -110,7 +131,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
     // Convert internal report schema to unified frontend schema
     return NextResponse.json({
       sessionId,
+      accessMode,
+      ...(shareToken ? { shareToken } : {}),
+      adminVerification: report?.adminVerification || { verified: false },
+      modality: session?.modality || 'voice',
       candidate_name: report?.candidateName || session?.participantName || "Participant",
+      candidate_email: session?.participantEmail || undefined,
+      candidate_role: session?.participantRole || undefined,
       generatedAt: report?.createdAt || session?.completedAt || new Date().toISOString(),
       campaignMeta: {
         title: campaign?.title || (campaignSlug ? campaignSlug.replace(/-/g, ' ').toUpperCase() : "Screening Campaign"),
@@ -192,6 +219,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
             questionText: t.questionText,
             rawInput: t.rawParticipantInput,
             normalizedInput: t.normalizedParticipantInput,
+            candidateComments: t.candidateComments,
             appliedCorrections: t.isNormalized ? [{ from: "term", to: "canonical" }] : [],
             digestedSummary: t.aiDigestedSummary,
             sentimentFlag: t.sentimentFlag,
@@ -206,6 +234,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
             questionText: sc.questionText,
             rawInput: sc.candidateAnswer || "",
             normalizedInput: sc.candidateAnswer || "",
+            candidateComments: sc.candidateComments,
             appliedCorrections: [],
             digestedSummary: sc.rubricEvaluation || sc.scoringExplanation || "",
             sentimentFlag: "POSITIVE",
@@ -217,5 +246,41 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
+  try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: 'Only an Administrator can verify or modify reports.' }, { status: 401 });
+    }
+    const { sessionId } = await params;
+    const body = await req.json();
+    const existingReport = await getReportBySessionId(sessionId);
+
+    if (!existingReport) {
+      return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+    }
+
+    const updatedVerification = {
+      verified: body.verified !== undefined ? Boolean(body.verified) : true,
+      verifiedBy: body.verifiedBy || 'Administrator',
+      verifiedAt: new Date().toISOString(),
+      adminNotes: typeof body.adminNotes === 'string' ? body.adminNotes : existingReport.adminVerification?.adminNotes || '',
+    };
+
+    const updatedReport = {
+      ...existingReport,
+      adminVerification: updatedVerification,
+    };
+
+    await saveScreeningReport(updatedReport);
+
+    return NextResponse.json({
+      success: true,
+      adminVerification: updatedVerification,
+    });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Failed to update verification' }, { status: 500 });
   }
 }

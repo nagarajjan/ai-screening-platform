@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getAllSessions, getAllCampaigns, getAllReports, getStorageStatus } from '@/lib/db';
+import { isAdminAuthenticated } from '@/lib/admin-auth';
 
 export async function GET(req: Request) {
   try {
+    const isAdmin = await isAdminAuthenticated();
+    if (!isAdmin) {
+      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
     const slug = searchParams.get('slug') || undefined;
 

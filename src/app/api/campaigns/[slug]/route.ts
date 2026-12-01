@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCampaignBySlug, deleteCampaign } from '@/lib/db';
+import { isAdminAuthenticated } from '@/lib/admin-auth';
 
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -8,7 +9,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     if (!campaign) {
       return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
     }
-    return NextResponse.json({ success: true, campaign });
+    // Never expose other participants' roster/emails to candidate screening links
+    const sanitizedCampaign = {
+      ...campaign,
+      participantRoster: undefined,
+    };
+    return NextResponse.json({ success: true, campaign: sanitizedCampaign });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -16,6 +22,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
+    const isAdmin = await isAdminAuthenticated();
+    if (!isAdmin) {
+      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    }
     const { slug } = await params;
     const deleted = await deleteCampaign(slug);
     if (!deleted) {

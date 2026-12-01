@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAIConfig } from "@/lib/ai-client";
 import { SUPPORTED_MODELS } from "@/types/models";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: "Administrator authentication required" }, { status: 401 });
+    }
     const body = await req.json().catch(() => ({}));
     const config = getAdminAIConfig();
     const modelId = body.modelId || config.selectedModelId;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callConfiguredAI } from "@/lib/ai-client";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 interface GenerateBlueprintRequest {
   domainCategory: string;
@@ -11,6 +12,9 @@ interface GenerateBlueprintRequest {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Administrator authentication required" }, { status: 401 });
+    }
     const body = (await req.json()) as GenerateBlueprintRequest;
     const {
       domainCategory,
