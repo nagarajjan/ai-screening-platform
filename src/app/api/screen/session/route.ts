@@ -1,26 +1,34 @@
 import { NextResponse } from 'next/server';
 import { getCampaignBySlug, getSessionById, saveSession } from '@/lib/db';
-import { Session, GatekeeperQuestion } from '@/types';
+import { Session } from '@/types';
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { campaignSlug, participantName, participantEmail, modality, stage1Answers } = body;
+    const {
+      sessionId: requestedSessionId,
+      campaignSlug,
+      participantName,
+      participantEmail,
+      participantRole,
+      participantIntake,
+      modality,
+      stage1Answers,
+      disqualified: clientDisqualified,
+      disqualificationReason: clientDisqualifyReason,
+    } = body;
 
     if (!campaignSlug) {
       return NextResponse.json({ success: false, error: 'Campaign slug is required' }, { status: 400 });
     }
 
     const campaign = await getCampaignBySlug(campaignSlug);
-    if (!campaign) {
-      return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
-    }
 
     // Evaluate Stage 1 Gatekeeper rules for Hard-Stops
-    let isDisqualified = false;
-    let disqualificationReason: string | undefined = undefined;
+    let isDisqualified = Boolean(clientDisqualified);
+    let disqualificationReason: string | undefined = clientDisqualifyReason;
 
-    if (campaign.gatekeeperQuestions && stage1Answers) {
+    if (!isDisqualified && campaign?.gatekeeperQuestions && stage1Answers) {
       for (const gk of campaign.gatekeeperQuestions) {
         if (!gk.hardStop) continue;
         const answer = stage1Answers[gk.id];
@@ -46,19 +54,23 @@ export async function POST(req: Request) {
       }
     }
 
-    const sessionId = `sess-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const sessionId = requestedSessionId || `INTV-${Date.now().toString().slice(-6)}`;
+    const existing = await getSessionById(sessionId);
+
     const session: Session = {
       id: sessionId,
       campaignSlug,
-      participantName: participantName || 'Anonymous Participant',
-      participantEmail: participantEmail || '',
-      modality: modality || 'text',
+      participantName: participantName || existing?.participantName || 'Participant',
+      participantEmail: participantEmail || existing?.participantEmail || '',
+      participantRole: participantRole || existing?.participantRole || '',
+      ...(participantIntake ? { participantIntake } : existing?.participantIntake ? { participantIntake: existing.participantIntake } : {}),
+      modality: modality === 'voice' || modality === 'VOICE' ? 'voice' : 'text',
       status: isDisqualified ? 'DISQUALIFIED' : 'IN_PROGRESS',
       disqualificationReason,
-      stage1Answers: stage1Answers || {},
-      currentQuestionIndex: 0,
-      createdAt: new Date().toISOString(),
-      completedAt: isDisqualified ? new Date().toISOString() : undefined
+      stage1Answers: stage1Answers || existing?.stage1Answers || {},
+      currentQuestionIndex: existing?.currentQuestionIndex || 0,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      completedAt: isDisqualified ? new Date().toISOString() : undefined,
     };
 
     await saveSession(session);
@@ -67,7 +79,7 @@ export async function POST(req: Request) {
       success: true,
       session,
       isDisqualified,
-      disqualificationReason
+      disqualificationReason,
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

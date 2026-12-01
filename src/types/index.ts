@@ -138,7 +138,7 @@ export interface Session {
   participantEmail?: string;
   participantRole?: string;
   modality: 'voice' | 'text';
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'DISQUALIFIED';
+  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'DISQUALIFIED';
   disqualificationReason?: string;
   stage1Answers: Record<string, any>;
   participantIntake?: ParticipantIntakeData;

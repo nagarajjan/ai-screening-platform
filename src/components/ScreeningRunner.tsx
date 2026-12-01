@@ -115,7 +115,12 @@ export default function ScreeningRunner({
   const participantName = searchParams?.get("name") || "";
   const participantEmail = searchParams?.get("email") || "";
   const participantRole = searchParams?.get("role") || "";
+  const invitedSessionId = searchParams?.get("sid") || "";
   const modeParam = searchParams?.get("mode")?.toUpperCase();
+
+  const sessionIdRef = useRef<string>(
+    invitedSessionId || `INTV-${Date.now().toString().slice(-6)}`
+  );
 
   const [phase, setPhase] = useState<
     "GATEKEEPER" | "MODALITY" | "INTERVIEW" | "DISQUALIFIED" | "COMPILING" | "SUBMITTED"
@@ -580,20 +585,58 @@ export default function ScreeningRunner({
     }
   };
 
-  // Stage 1 Validation
-  const handleGatekeeperSubmit = (e: React.FormEvent) => {
+  // Stage 1 Validation & Session State Tracking (IN_PROGRESS or DISQUALIFIED)
+  const handleGatekeeperSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    let hardStopReason: string | null = null;
     for (const field of campaign.stage_1_gatekeeper || []) {
       const val = gatekeeperData[field.id];
       if (field.hard_stop && field.type === "boolean" && val === false) {
-        setDisqualifyReason(
+        hardStopReason =
           field.disqualify_reason ||
-            "Your profile does not match the mandatory eligibility criteria for this screening."
-        );
-        setPhase("DISQUALIFIED");
-        return;
+          "Your profile does not match the mandatory eligibility criteria for this screening.";
+        break;
       }
     }
+
+    const intakePayload = {
+      displayName: intakeName || participantName || "",
+      email: intakeEmail || participantEmail || "",
+      age: intakeAge,
+      country: intakeCountry,
+      phone: intakePhone || undefined,
+      race: intakeRace || undefined,
+      gender: intakeGender || undefined,
+      hidePiiRequested,
+    };
+
+    try {
+      await fetch("/api/screen/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: sessionIdRef.current,
+          campaignSlug: campaign.slug,
+          participantName: intakeName || participantName || "Participant",
+          participantEmail: intakeEmail || participantEmail || "",
+          participantRole: participantRole || "",
+          participantIntake: intakePayload,
+          modality: candidatePreferredModality.toLowerCase(),
+          stage1Answers: gatekeeperData,
+          disqualified: Boolean(hardStopReason),
+          disqualificationReason: hardStopReason || undefined,
+        }),
+      });
+    } catch (sessErr) {
+      console.warn("Could not update session status:", sessErr);
+    }
+
+    if (hardStopReason) {
+      setDisqualifyReason(hardStopReason);
+      setPhase("DISQUALIFIED");
+      return;
+    }
+
     // Start interview directly with chosen modality
     startInterview(candidatePreferredModality);
   };
@@ -728,6 +771,8 @@ export default function ScreeningRunner({
           objective: campaign.objective,
           agentPersona: campaign.agent_persona,
           question: activeQuestion,
+          sessionId: sessionIdRef.current,
+          questionIndex: currentQIndex,
           userInput: turnComments ? `${userMessage} (Additional Comments: ${turnComments})` : userMessage,
           asrNormalizationMap: campaign.asr_normalization_map,
           assignedModelId: campaign.assigned_model_id,
@@ -810,7 +855,7 @@ export default function ScreeningRunner({
 
   const compileAndRedirect = async (finalNotes: DigestedNote[]) => {
     setPhase("COMPILING");
-    const sessionId = `INTV-${Date.now().toString().slice(-6)}`;
+    const sessionId = sessionIdRef.current || `INTV-${Date.now().toString().slice(-6)}`;
     const nowIso = new Date().toISOString();
     const currentModality = modalityRef.current.toLowerCase() as "voice" | "text";
 

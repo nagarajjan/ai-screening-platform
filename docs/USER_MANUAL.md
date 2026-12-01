@@ -74,21 +74,38 @@ Every screening campaign can run on its own dedicated AI model:
 ## 1.6 Publishing & Sharing Links to Candidates / Customers
 1. Review or edit questions, Mandatory/Optional flags, and point weights in the Blueprint Review section.
 2. Click **Publish & Generate Audience Link**.
-3. Copy and send any of the generated links:
-   - **Default Link** (`/screen/<slug>`) — lets participant pick Voice or Text.
-   - **Voice Interview Link** (`?mode=voice`) — pre-selects Voice mode.
-   - **Text Chat Link** (`?mode=text`) — pre-selects Text mode.
-   - **Personalized Roster Links** (`?name=...&email=...&role=...`) — pre-fills participant identity.
+3. Use the **Share Screening Link via Email / Text (SMS) / WhatsApp** panel right below (or click **Share Link** on any Campaign card inside `/owner/dashboard`):
+   - Enter the client/candidate's **Name**, **Email Address**, and/or **Phone / WhatsApp Number**.
+   - Select **Voice Interview**, **Text Chat**, or **Let Recipient Choose**.
+   - Click **Share via Email**, **Share via WhatsApp**, **Share via Text / SMS**, or **Track & Copy Link**.
+   - This automatically creates a tracked session with status **`NOT STARTED`** (`sid=INTV-XXXXXX`) so you can monitor when they begin or finish.
    - *(Note: On Vercel without Upstash Redis KV, custom campaigns automatically include a `?cfg=...` portable payload so external users can open them on any device).*
 
 ---
 
-## 1.7 Reviewing, Verifying, Sharing & Downloading Reports (Admin Only)
+## 1.7 Admin Workflow Dashboard: Filtering by Category, Date, Time, Status & Taking Actions
+
+1. Visit `/owner/dashboard` (sign in with Admin passcode if prompted).
+2. View the **5 Live Status KPI Cards** at the top:
+   - **Completed** (Reports ready for Admin review)
+   - **In-Progress** (Candidate submitted Stage 1 Gatekeeper & PII intake and is actively answering)
+   - **Disqualified** (Candidate failed a Stage 1 Gatekeeper hard-stop rule)
+   - **Not Started** (Admin sent an invite link; awaiting participant start)
+3. **Filter & Organize Reports:**
+   - **Category Filter & Group Toggle:** Filter by **Domain Category** or click the **Group by Category** icon to organize rows into category sections.
+   - **Date & Time:** Filter by **Today (Last 24h)**, **Last 7 Days**, or **Last 30 Days**, and sort by **Newest/Oldest Date & Time**, **Category**, or **Status**. Every row displays exact **Date** and **Time**.
+   - **Status Pills & Search:** Click `ALL`, `COMPLETED`, `IN-PROGRESS`, `DISQUALIFIED`, or `NOT STARTED`, or search by name, email, session ID, or campaign title.
+4. **Admin Actions Directly from Each Row:**
+   - **Completed Sessions:** Click **Review Report** (`/report/[sessionId]`), **Download** (`.md`, `.csv`, `.json`), or **Share** (Email, WhatsApp, Text/SMS, or Secure Stakeholder Link `?shareToken=...`).
+   - **Not Started / In-Progress Sessions:** Click **Send / Remind** to resend the tracked screening link via Email, Text/SMS, or WhatsApp.
+   - **Disqualified Sessions:** Inspect exact Gatekeeper hard-stop disqualification reason and timestamp.
+
+---
+
+## 1.8 Reviewing, Verifying, Sharing & Downloading Reports (Admin Only)
 
 ### Opening a Report
-1. Visit `/owner/dashboard` (sign in with Admin passcode if prompted).
-2. Confirm the **Storage Status** banner at the top (for multi-device cloud persistence on Vercel, connect Upstash Redis / Vercel KV).
-3. Under **Screening Sessions & Reports**, click **View Report** next to any submission.
+Click **Review Report** next to any `COMPLETED` session on `/owner/dashboard` (or open `/report/[sessionId]`).
 
 ### Reading the Executive Dashboard & Visual Graphs (Top of Report)
 At the top of every report, you will see:

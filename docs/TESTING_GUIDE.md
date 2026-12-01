@@ -32,18 +32,21 @@ npm run build
    - Verify the Ollama Tag and Endpoint URL fields appear cleanly when Ollama is selected.
 4. Under **Step 9 (Top Intake Fields & PII Privacy Shield)**:
    - Confirm `Email`, `Age`, `Country` are required, and verify `Phone`, `Race`, and `Hide PII in AI & Shared Reports` checkboxes toggle cleanly.
-5. Click **Publish & Generate Audience Link** and copy the **Voice Interview Link** (`?mode=voice`).
+5. Click **Publish & Generate Audience Link**.
+6. In the **Share Screening Link via Email / Text (SMS) / WhatsApp** workflow panel, enter a test recipient Name, Email, and Phone and click **Track & Copy Link** (or **Share via Email / WhatsApp / Text SMS**).
+7. **Verify:** Visit `/owner/dashboard` -> confirm a new **`NOT STARTED`** session appears immediately with Category, Date, Time, and **Send / Remind** action.
 
 ---
 
-### TC-03: Candidate Portal Isolation, Top PII Intake & Voice Recording
-1. Open the copied shared link in a separate Incognito window (simulating an outside customer/candidate).
+### TC-03: Candidate Portal Isolation, Top PII Intake, Voice Recording & Status Transitions
+1. Open the copied tracked link (`?mode=voice&sid=INTV-...`) in a separate Incognito window (simulating an outside customer/candidate).
 2. **Verify Navigation Isolation:**
    - Top header shows ONLY `Participant Screening Portal` and `Confidential Session • Results Admin-Only` (NO links to `/owner` or `/owner/dashboard`).
-3. **Verify Top PII Intake Card:**
+3. **Verify Top PII Intake Card & `IN_PROGRESS` Transition:**
    - Complete **Email Address** (required), **Age** (required), **Country** (required), plus optional **Phone** and **Race**.
    - Ensure **Hide My PII (Privacy Masking Active)** is checked.
-4. Complete Stage 1 Gatekeeper, check consent, and click **Continue to Voice Interview**.
+   - Complete Stage 1 Gatekeeper, check consent, and click **Continue to Voice Interview**.
+   - *(Optional check on `/owner/dashboard`: session status transitions automatically from **`NOT STARTED`** -> **`IN PROGRESS`**, or **`DISQUALIFIED`** if a hard-stop Gatekeeper rule fails).*
 5. **Test Voice Recording & Additional Comments:**
    - Click **Start Speaking (Mic)** and allow microphone permission.
    - Speak an answer: confirm the live microphone signal meter animates and words appear in the answer textarea.
@@ -59,9 +62,14 @@ npm run build
 
 ---
 
-### TC-04: Admin Report Dashboard, Graphs, PII Masking, Verification & Sharing
+### TC-04: Admin Dashboard Filters (Category, Date, Time, 4 Statuses) & Report Review / Share / Download
 1. Return to your authenticated **Administrator** browser at `/owner/dashboard`.
-2. Locate the newly completed `INTV-XXXXXX` session and click **View Report**.
+2. **Verify Filters & Organization:**
+   - Filter by **Status** (`ALL`, `COMPLETED`, `IN-PROGRESS`, `DISQUALIFIED`, `NOT STARTED`), **Domain Category**, **Date Range**, **Group by Category** toggle, and **Search**.
+   - Confirm each row clearly shows **Category**, **Date**, **Time**, and **Status**.
+3. **Verify Quick Dashboard Actions:**
+   - Test **Download** (`.md`, `.csv`, `.json`) and **Share** (Email / WhatsApp / Text / Copy Link) directly from the row.
+4. Locate the newly completed `INTV-XXXXXX` session and click **Review Report**.
 3. **Verify Top Analytics Dashboard & Graphs:**
    - Confirm the 4 KPI cards (**AI Fit Score**, **Rubric Score**, **Evidence Signals**, **Questions & Mode**) render at the top.
    - Confirm the 3 Recharts graphs render cleanly above the text sections: **Competency Radar Chart**, **Question Scoring Bar Chart**, and **Positive vs. Risk Signal Balance Donut**.

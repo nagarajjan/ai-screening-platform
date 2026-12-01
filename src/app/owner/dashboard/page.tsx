@@ -1,78 +1,100 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { 
-  LayoutDashboard, 
-  Users, 
-  CheckCircle2, 
-  AlertTriangle, 
-  XCircle, 
-  FileText, 
-  ExternalLink, 
-  PlusCircle, 
-  Copy, 
-  Check, 
-  Sparkles, 
+import {
+  LayoutDashboard,
+  Users,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  Clock,
+  FileText,
+  ExternalLink,
+  PlusCircle,
+  Copy,
+  Check,
+  Sparkles,
   Search,
-  Filter,
   Mic,
   MessageSquare,
   ShieldCheck,
-  ChevronRight
+  ChevronRight,
+  Cpu,
+  Share2,
+  Download,
+  Mail,
+  MessageCircle,
+  Calendar,
+  FolderKanban,
+  Send,
+  BadgeCheck,
+  X,
 } from 'lucide-react';
 import { Campaign, Session, ScreeningReport } from '@/types';
 import AdminModelSettingsModal from '@/components/AdminModelSettingsModal';
 import AdminAuthGate from '@/components/AdminAuthGate';
-import { Settings, Cpu } from 'lucide-react';
+import ShareScreeningWorkflow from '@/components/ShareScreeningModal';
 
 function OwnerDashboardContent() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [reports, setReports] = useState<ScreeningReport[]>([]);
+  const [shareTokens, setShareTokens] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(true);
-  const [selectedFilter, setSelectedFilter] = useState<string>('ALL');
+  const [storageStatus, setStorageStatus] = useState<{ mode: string; persistedToCloud: boolean; label: string } | null>(null);
+
+  // Filters & Grouping
+  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [dateFilter, setDateFilter] = useState<'ALL' | 'TODAY' | '7D' | '30D'>('ALL');
+  const [sortBy, setSortBy] = useState<'NEWEST' | 'OLDEST' | 'CATEGORY' | 'STATUS'>('NEWEST');
+  const [groupByCategory, setGroupByCategory] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // UI Modals
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
-  const [storageStatus, setStorageStatus] = useState<{ mode: string; persistedToCloud: boolean; label: string } | null>(null);
+  const [inviteModalCampaign, setInviteModalCampaign] = useState<{
+    title: string;
+    slug: string;
+    domainCategory: string;
+    shareBaseUrl: string;
+    existingSessionId?: string;
+    defaultName?: string;
+    defaultEmail?: string;
+    defaultPhone?: string;
+  } | null>(null);
+
+  const [reportShareModal, setReportShareModal] = useState<{
+    session: Session;
+    report: ScreeningReport;
+    campaignTitle: string;
+    shareUrl: string;
+  } | null>(null);
+  const [copiedReportLink, setCopiedReportLink] = useState(false);
+  const [downloadMenuSid, setDownloadMenuSid] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadDashboardData() {
       try {
-        const res = await fetch('/api/sessions');
+        const res = await fetch('/api/sessions', { cache: 'no-store' });
         const data = await res.json();
         let serverCampaigns: Campaign[] = data.success ? data.campaigns || [] : [];
-        let serverSessions: Session[] = data.success ? data.sessions || [] : [];
-        let serverReports: ScreeningReport[] = data.success ? data.reports || [] : [];
-        if (data.storage) {
-          setStorageStatus(data.storage);
-        }
+        const serverSessions: Session[] = data.success ? data.sessions || [] : [];
+        const serverReports: ScreeningReport[] = data.success ? data.reports || [] : [];
+        if (data.shareTokens) setShareTokens(data.shareTokens);
+        if (data.storage) setStorageStatus(data.storage);
 
-        // Merge with browser localStorage cache so newly completed sessions/reports always appear on this browser even in ephemeral serverless mode
         if (typeof window !== 'undefined') {
           try {
-            const localSessions: Session[] = JSON.parse(localStorage.getItem('ai_screening_local_sessions') || '[]');
-            const localReports: ScreeningReport[] = JSON.parse(localStorage.getItem('ai_screening_local_reports') || '[]');
             const localCampaigns: Campaign[] = JSON.parse(localStorage.getItem('ai_screening_local_campaigns') || '[]');
-
             for (const lc of localCampaigns) {
               if (!serverCampaigns.some(sc => sc.slug.toLowerCase() === lc.slug.toLowerCase())) {
                 serverCampaigns = [lc, ...serverCampaigns];
               }
             }
-            for (const ls of localSessions) {
-              if (!serverSessions.some(ss => ss.id === ls.id)) {
-                serverSessions = [ls, ...serverSessions];
-              }
-            }
-            for (const lr of localReports) {
-              if (!serverReports.some(sr => sr.sessionId === lr.sessionId)) {
-                serverReports = [lr, ...serverReports];
-              }
-            }
-          } catch (localErr) {
-            console.warn('Could not merge local dashboard cache:', localErr);
-          }
+          } catch (_) {}
         }
 
         setCampaigns(serverCampaigns);
@@ -87,7 +109,7 @@ function OwnerDashboardContent() {
     loadDashboardData();
   }, []);
 
-  const handleCopyLink = async (slug: string) => {
+  const buildCampaignUrl = async (slug: string) => {
     let url = `${window.location.origin}/screen/${slug}`;
     if (!storageStatus?.persistedToCloud && typeof window !== 'undefined') {
       const localRaw = localStorage.getItem(`campaign_${slug}`);
@@ -99,6 +121,11 @@ function OwnerDashboardContent() {
         } catch (_) {}
       }
     }
+    return url;
+  };
+
+  const handleCopyLink = async (slug: string) => {
+    const url = await buildCampaignUrl(slug);
     if (navigator.clipboard) {
       navigator.clipboard.writeText(url);
       setCopiedSlug(slug);
@@ -106,21 +133,303 @@ function OwnerDashboardContent() {
     }
   };
 
-  // Metrics calculations
-  const totalSessions = sessions.length;
-  const completedSessions = sessions.filter(s => s.status === 'COMPLETED').length;
-  const disqualifiedSessions = sessions.filter(s => s.status === 'DISQUALIFIED').length;
-  
-  const highRiskReports = reports.filter(r => r.overallStatus === 'HIGH RISK / ESCALATE').length;
-  const qualifiedReports = reports.filter(r => r.overallStatus === 'QUALIFIED / LOW RISK').length;
+  const handleOpenShareModal = async (camp: Campaign, sess?: Session) => {
+    const shareBaseUrl = await buildCampaignUrl(camp.slug);
+    setInviteModalCampaign({
+      title: camp.title,
+      slug: camp.slug,
+      domainCategory: camp.domainCategory,
+      shareBaseUrl,
+      existingSessionId: sess?.id,
+      defaultName: sess?.participantName && sess.participantName !== 'Invited Participant' ? sess.participantName : '',
+      defaultEmail: sess?.participantEmail || sess?.participantIntake?.email || '',
+      defaultPhone: sess?.participantIntake?.phone || '',
+    });
+  };
 
-  const filteredSessions = sessions.filter(s => {
-    if (selectedFilter === 'ALL') return true;
-    if (selectedFilter === 'COMPLETED') return s.status === 'COMPLETED';
-    if (selectedFilter === 'DISQUALIFIED') return s.status === 'DISQUALIFIED';
-    if (selectedFilter === 'IN_PROGRESS') return s.status === 'IN_PROGRESS';
-    return true;
-  });
+  const handleOpenReportShareModal = (sess: Session, report: ScreeningReport, campaignTitle: string) => {
+    const token = shareTokens[sess.id] || '';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const shareUrl = token ? `${origin}/report/${sess.id}?shareToken=${encodeURIComponent(token)}` : `${origin}/report/${sess.id}`;
+    setReportShareModal({ session: sess, report, campaignTitle, shareUrl });
+  };
+
+  const handleQuickDownload = async (sessId: string, format: 'json' | 'md' | 'csv') => {
+    setDownloadMenuSid(null);
+    try {
+      const res = await fetch(`/api/report/${sessId}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const report = await res.json();
+
+      if (format === 'json') {
+        const clean = { ...report };
+        delete clean.shareToken;
+        const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `report_${sessId}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else if (format === 'md') {
+        const md = `# DiagnosticOS Report: ${report.campaignMeta?.title}\n- **Session:** ${report.sessionId}\n- **Participant:** ${report.candidate_name}\n- **Score:** ${report.overall_score}/100 (${report.pointsPercentage ?? report.overall_score}%)\n- **Verdict:** ${report.verdict_status}\n\n## Executive Summary\n${report.executive_summary}\n\n## Scorecards\n${(report.questionScorecards || []).map((sc: any, i: number) => `### Q${i + 1}: ${sc.questionText}\n- Answer: ${sc.candidateAnswer || ''}\n- Points: ${sc.pointsAwarded}/${sc.maxPoints}`).join('\n\n')}`;
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `report_${sessId}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else if (format === 'csv') {
+        const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = [
+          ['Session ID', 'Category', 'Question', 'Points Awarded', 'Max Points', 'Answer', 'Comments', 'Evaluation'],
+          ...(report.questionScorecards || []).map((sc: any) => [
+            report.sessionId,
+            sc.category,
+            sc.questionText,
+            sc.pointsAwarded,
+            sc.maxPoints,
+            sc.candidateAnswer || '',
+            sc.candidateComments || '',
+            sc.scoringExplanation || sc.rubricEvaluation,
+          ]),
+        ];
+        const blob = new Blob([rows.map((r: any[]) => r.map(esc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `scorecard_${sessId}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (e) {
+      console.error('Quick download failed:', e);
+    }
+  };
+
+  // Enrich sessions with Campaign Category & Report data
+  const enrichedSessions = useMemo(() => {
+    return sessions.map((sess) => {
+      const camp = campaigns.find((c) => c.slug.toLowerCase() === sess.campaignSlug.toLowerCase());
+      const report = reports.find((r) => r.sessionId === sess.id);
+      const category = camp?.domainCategory || 'General Assessment';
+      const campaignTitle = camp?.title || sess.campaignSlug;
+      return { sess, camp, report, category, campaignTitle };
+    });
+  }, [sessions, campaigns, reports]);
+
+  const availableCategories = useMemo(() => {
+    const cats = new Set<string>();
+    enrichedSessions.forEach((item) => cats.add(item.category));
+    campaigns.forEach((c) => cats.add(c.domainCategory));
+    return Array.from(cats).sort();
+  }, [enrichedSessions, campaigns]);
+
+  // Metrics across all 4 statuses
+  const totalSessions = sessions.length;
+  const completedCount = sessions.filter((s) => s.status === 'COMPLETED').length;
+  const inProgressCount = sessions.filter((s) => s.status === 'IN_PROGRESS').length;
+  const disqualifiedCount = sessions.filter((s) => s.status === 'DISQUALIFIED').length;
+  const notStartedCount = sessions.filter((s) => s.status === 'NOT_STARTED').length;
+
+  // Apply Search + Status + Category + Date + Sort
+  const filteredItems = useMemo(() => {
+    const now = Date.now();
+    const list = enrichedSessions.filter(({ sess, category, campaignTitle, report }) => {
+      if (selectedStatus !== 'ALL' && sess.status !== selectedStatus) return false;
+      if (selectedCategory !== 'ALL' && category !== selectedCategory) return false;
+
+      if (dateFilter !== 'ALL') {
+        const ts = new Date(sess.completedAt || sess.createdAt).getTime();
+        const ageMs = now - ts;
+        if (dateFilter === 'TODAY' && ageMs > 86400000) return false;
+        if (dateFilter === '7D' && ageMs > 7 * 86400000) return false;
+        if (dateFilter === '30D' && ageMs > 30 * 86400000) return false;
+      }
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const match =
+          sess.id.toLowerCase().includes(q) ||
+          (sess.participantName || '').toLowerCase().includes(q) ||
+          (sess.participantEmail || '').toLowerCase().includes(q) ||
+          category.toLowerCase().includes(q) ||
+          campaignTitle.toLowerCase().includes(q) ||
+          (report?.candidateName || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'CATEGORY') return a.category.localeCompare(b.category);
+      if (sortBy === 'STATUS') return a.sess.status.localeCompare(b.sess.status);
+      const tA = new Date(a.sess.completedAt || a.sess.createdAt).getTime();
+      const tB = new Date(b.sess.completedAt || b.sess.createdAt).getTime();
+      return sortBy === 'OLDEST' ? tA - tB : tB - tA;
+    });
+  }, [enrichedSessions, selectedStatus, selectedCategory, dateFilter, searchQuery, sortBy]);
+
+  const groupedByCategory = useMemo(() => {
+    const map: Record<string, typeof filteredItems> = {};
+    for (const item of filteredItems) {
+      if (!map[item.category]) map[item.category] = [];
+      map[item.category].push(item);
+    }
+    return map;
+  }, [filteredItems]);
+
+  const renderSessionRow = ({ sess, camp, report, category, campaignTitle }: (typeof enrichedSessions)[0]) => {
+    const dt = new Date(sess.completedAt || sess.createdAt);
+    const dateStr = dt.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+    const timeStr = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const statusBadge =
+      sess.status === 'COMPLETED' ? (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <CheckCircle2 className="w-3 h-3" /> COMPLETED
+          {report?.overallScore !== undefined && ` (${report.overallScore}/100)`}
+        </span>
+      ) : sess.status === 'IN_PROGRESS' ? (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+          <Clock className="w-3 h-3 animate-pulse" /> IN PROGRESS
+        </span>
+      ) : sess.status === 'DISQUALIFIED' ? (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          <XCircle className="w-3 h-3" /> DISQUALIFIED
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+          <Send className="w-3 h-3" /> NOT STARTED
+        </span>
+      );
+
+    return (
+      <div
+        key={sess.id}
+        className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-slate-800/80 hover:border-slate-700 transition-all shadow-sm"
+      >
+        <div className="space-y-1.5 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold">
+              {sess.id}
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+              {category}
+            </span>
+            <span className="font-semibold text-sm text-white">
+              {sess.participantName && sess.participantName !== 'Participant'
+                ? sess.participantName
+                : report?.candidateName || 'Participant'}
+            </span>
+            {report?.adminVerification?.verified && (
+              <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 font-semibold">
+                <BadgeCheck className="w-3 h-3" /> Admin Verified
+              </span>
+            )}
+          </div>
+
+          <div className="text-xs text-slate-300 font-medium">{campaignTitle}</div>
+
+          <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="w-3 h-3 text-indigo-400" />
+              <strong>{dateStr}</strong> at <strong>{timeStr}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+              {sess.modality === 'voice' ? <Mic className="w-3 h-3 text-cyan-400" /> : <MessageSquare className="w-3 h-3 text-purple-400" />}
+              <span className="capitalize">{sess.modality}</span>
+            </span>
+            {sess.participantIntake?.country && (
+              <span>
+                • {sess.participantIntake.country}
+                {sess.participantIntake.age ? ` (Age ${sess.participantIntake.age})` : ''}
+              </span>
+            )}
+          </div>
+
+          {sess.disqualificationReason && (
+            <div className="text-xs text-amber-300/90 bg-amber-950/20 border border-amber-900/30 px-2.5 py-1 rounded-md mt-1">
+              Gatekeeper Disqualification: {sess.disqualificationReason}
+            </div>
+          )}
+        </div>
+
+        {/* Status & Admin Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2">
+          {statusBadge}
+
+          {report && sess.status === 'COMPLETED' ? (
+            <div className="flex flex-wrap items-center gap-1.5 relative">
+              <Link
+                href={`/report/${sess.id}`}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs shadow-md transition-all"
+              >
+                <span>Review Report</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setDownloadMenuSid(downloadMenuSid === sess.id ? null : sess.id)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold"
+                title="Download Report"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download</span>
+              </button>
+
+              {downloadMenuSid === sess.id && (
+                <div className="absolute right-12 top-9 z-30 w-44 rounded-xl bg-slate-900 border border-slate-700 shadow-xl p-1.5 space-y-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickDownload(sess.id, 'md')}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200"
+                  >
+                    Download Markdown (.md)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickDownload(sess.id, 'csv')}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200"
+                  >
+                    Download Scorecard (.csv)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickDownload(sess.id, 'json')}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200"
+                  >
+                    Download JSON (.json)
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleOpenReportShareModal(sess, report, campaignTitle)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold"
+                title="Share Report with Interested Parties"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share</span>
+              </button>
+            </div>
+          ) : (sess.status === 'NOT_STARTED' || sess.status === 'IN_PROGRESS') && camp ? (
+            <button
+              type="button"
+              onClick={() => handleOpenShareModal(camp, sess)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 text-xs font-semibold"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{sess.status === 'NOT_STARTED' ? 'Send / Remind' : 'Resend Link'}</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-8 py-4">
@@ -129,18 +438,20 @@ function OwnerDashboardContent() {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 mb-2">
             <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Executive Command Center</span>
+            <span>Administrator Workflow & Executive Command Center</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white">Owner Screening Dashboard</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Admin Screening & Report Dashboard</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Track active campaign links, monitor real-time participant throughput, and review deep-dive diagnostic reports.
+            Share screening links via Email, Text, or WhatsApp, track participant completion status, and review, download, or share verified reports.
           </p>
           {storageStatus && (
-            <div className={`mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-lg text-[11px] font-medium border ${
-              storageStatus.persistedToCloud
-                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
-                : 'bg-amber-950/30 border-amber-500/30 text-amber-300'
-            }`}>
+            <div
+              className={`mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-lg text-[11px] font-medium border ${
+                storageStatus.persistedToCloud
+                  ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                  : 'bg-amber-950/30 border-amber-500/30 text-amber-300'
+              }`}
+            >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Storage: {storageStatus.label}</span>
             </div>
@@ -152,7 +463,6 @@ function OwnerDashboardContent() {
             type="button"
             onClick={() => setIsModelModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-950/50 hover:bg-purple-900/60 text-purple-300 border border-purple-500/40 text-xs font-semibold transition-all shadow-sm"
-            title="Configure OpenAI, Gemini, Llama, Anthropic and API Keys"
           >
             <Cpu className="w-4 h-4 text-purple-400" />
             <span>AI Models & API Keys</span>
@@ -162,80 +472,86 @@ function OwnerDashboardContent() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs shadow-md shadow-indigo-600/20 transition-all w-fit"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>New Screening Campaign</span>
+            <span>Create Screening</span>
           </Link>
         </div>
       </div>
 
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="glass-card rounded-2xl p-5 space-y-2">
+      {/* 5 Status Metrics Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="glass-card rounded-2xl p-4 space-y-1">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>Total Sessions</span>
+            <span>Total Tracked</span>
             <Users className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="text-2xl font-extrabold text-white">{totalSessions}</div>
           <div className="text-[11px] text-slate-400">Across {campaigns.length} campaigns</div>
         </div>
 
-        <div className="glass-card rounded-2xl p-5 space-y-2">
-          <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>Qualified Candidates / Patients</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="glass-card rounded-2xl p-4 space-y-1 border border-emerald-500/20">
+          <div className="flex items-center justify-between text-emerald-400 text-xs font-semibold">
+            <span>Completed</span>
+            <CheckCircle2 className="w-4 h-4" />
           </div>
-          <div className="text-2xl font-extrabold text-emerald-400">{qualifiedReports}</div>
-          <div className="text-[11px] text-slate-400">Passed all criteria & gatekeepers</div>
+          <div className="text-2xl font-extrabold text-emerald-300">{completedCount}</div>
+          <div className="text-[11px] text-slate-400">Reports ready for review</div>
         </div>
 
-        <div className="glass-card rounded-2xl p-5 space-y-2">
-          <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>High Risk / Escalations</span>
-            <AlertTriangle className="w-4 h-4 text-rose-400" />
+        <div className="glass-card rounded-2xl p-4 space-y-1 border border-indigo-500/20">
+          <div className="flex items-center justify-between text-indigo-400 text-xs font-semibold">
+            <span>In-Progress</span>
+            <Clock className="w-4 h-4" />
           </div>
-          <div className="text-2xl font-extrabold text-rose-400">{highRiskReports}</div>
-          <div className="text-[11px] text-slate-400">Requiring immediate human review</div>
+          <div className="text-2xl font-extrabold text-indigo-300">{inProgressCount}</div>
+          <div className="text-[11px] text-slate-400">Active sessions underway</div>
         </div>
 
-        <div className="glass-card rounded-2xl p-5 space-y-2">
-          <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>Stage 1 Disqualified</span>
-            <XCircle className="w-4 h-4 text-amber-400" />
+        <div className="glass-card rounded-2xl p-4 space-y-1 border border-amber-500/20">
+          <div className="flex items-center justify-between text-amber-400 text-xs font-semibold">
+            <span>Disqualified</span>
+            <XCircle className="w-4 h-4" />
           </div>
-          <div className="text-2xl font-extrabold text-amber-400">{disqualifiedSessions}</div>
-          <div className="text-[11px] text-slate-400">Pre-screen hard-stop exclusions</div>
+          <div className="text-2xl font-extrabold text-amber-300">{disqualifiedCount}</div>
+          <div className="text-[11px] text-slate-400">Gatekeeper hard-stops</div>
+        </div>
+
+        <div className="glass-card rounded-2xl p-4 space-y-1 border border-cyan-500/20">
+          <div className="flex items-center justify-between text-cyan-400 text-xs font-semibold">
+            <span>Not Started</span>
+            <Send className="w-4 h-4" />
+          </div>
+          <div className="text-2xl font-extrabold text-cyan-300">{notStartedCount}</div>
+          <div className="text-[11px] text-slate-400">Invited awaiting response</div>
         </div>
       </div>
 
-      {/* Active Campaigns Section */}
+      {/* Active Campaigns Section (Quick Share via Email / SMS / WhatsApp) */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-indigo-400" />
-            <span>Active Campaign Links ({campaigns.length})</span>
+            <span>Active Screening Campaigns ({campaigns.length})</span>
           </h2>
-          <span className="text-xs text-slate-400">Shareable audience endpoints</span>
+          <span className="text-xs text-slate-400">Send tracked invites via Email, Text (SMS), or WhatsApp</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {campaigns.map((camp) => {
-            const campaignSessions = sessions.filter(s => s.campaignSlug === camp.slug);
+            const campaignSessions = sessions.filter((s) => s.campaignSlug === camp.slug);
             return (
               <div
                 key={camp.slug}
                 className="glass-card rounded-2xl p-5 flex flex-col justify-between border border-slate-800 space-y-4"
               >
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium truncate">
                       {camp.domainCategory}
                     </span>
-                    <span className="text-slate-400">{campaignSessions.length} sessions</span>
+                    <span className="text-slate-400 shrink-0">{campaignSessions.length} sessions</span>
                   </div>
-
                   <h3 className="font-bold text-white text-sm line-clamp-1">{camp.title}</h3>
-                  <p className="text-xs text-slate-400 line-clamp-2">
-                    {camp.screeningObjective}
-                  </p>
+                  <p className="text-xs text-slate-400 line-clamp-2">{camp.screeningObjective}</p>
                 </div>
 
                 <div className="pt-2 border-t border-slate-800/80 space-y-2">
@@ -247,25 +563,30 @@ function OwnerDashboardContent() {
                       className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] text-slate-300 font-mono"
                     />
                     <button
+                      type="button"
                       onClick={() => handleCopyLink(camp.slug)}
                       className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-colors"
                       title="Copy Shareable Link"
                     >
-                      {copiedSlug === camp.slug ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
+                      {copiedSlug === camp.slug ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     </button>
                     <Link
                       href={`/screen/${camp.slug}`}
                       target="_blank"
                       className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs transition-colors"
-                      title="Open Screening Link"
+                      title="Preview Screening Link"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                     </Link>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenShareModal(camp)}
+                    className="w-full py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share Link (Email / Text / WhatsApp)</span>
+                  </button>
                 </div>
               </div>
             );
@@ -273,125 +594,230 @@ function OwnerDashboardContent() {
         </div>
       </div>
 
-      {/* Sessions & Reports Feed */}
+      {/* Sessions & Reports Directory (Category, Date, Time, Status, Actions) */}
       <div className="space-y-4 pt-2">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-indigo-400" />
-            <h2 className="text-lg font-bold text-white">Screening Sessions & Reports</h2>
+        <div className="flex flex-col gap-4 border-b border-slate-800 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <FileText className="w-5 h-5 text-indigo-400" />
+              <h2 className="text-lg font-bold text-white">
+                Screening Directory & Reports ({filteredItems.length})
+              </h2>
+            </div>
+
+            {/* Status Filter Pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'ALL', label: 'ALL' },
+                { id: 'COMPLETED', label: `COMPLETED (${completedCount})` },
+                { id: 'IN_PROGRESS', label: `IN-PROGRESS (${inProgressCount})` },
+                { id: 'DISQUALIFIED', label: `DISQUALIFIED (${disqualifiedCount})` },
+                { id: 'NOT_STARTED', label: `NOT STARTED (${notStartedCount})` },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setSelectedStatus(f.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                    selectedStatus === f.id
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1.5">
-            {['ALL', 'COMPLETED', 'DISQUALIFIED', 'IN_PROGRESS'].map((f) => (
-              <button
-                key={f}
-                onClick={() => setSelectedFilter(f)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                  selectedFilter === f
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200'
-                }`}
+          {/* Search + Category + Date + Sort Controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <div className="lg:col-span-2 relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by participant, email, ID, or campaign..."
+                className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+            >
+              <option value="ALL">All Domain Categories</option>
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value as any)}
+              className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+            >
+              <option value="ALL">All Dates & Times</option>
+              <option value="TODAY">Last 24 Hours (Today)</option>
+              <option value="7D">Last 7 Days</option>
+              <option value="30D">Last 30 Days</option>
+            </select>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
               >
-                {f.replace('_', ' ')}
+                <option value="NEWEST">Sort: Newest Date/Time</option>
+                <option value="OLDEST">Sort: Oldest Date/Time</option>
+                <option value="CATEGORY">Sort: Category</option>
+                <option value="STATUS">Sort: Status</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setGroupByCategory(!groupByCategory)}
+                className={`p-2 rounded-xl border text-xs transition-colors ${
+                  groupByCategory
+                    ? 'bg-indigo-600 text-white border-indigo-500'
+                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                }`}
+                title="Group Results by Domain Category"
+              >
+                <FolderKanban className="w-4 h-4" />
               </button>
-            ))}
+            </div>
           </div>
         </div>
 
-        {filteredSessions.length === 0 ? (
+        {loading ? (
+          <div className="py-12 text-center text-sm text-slate-400">Loading sessions and reports...</div>
+        ) : filteredItems.length === 0 ? (
           <div className="glass-panel rounded-2xl p-8 text-center space-y-3">
-            <p className="text-sm text-slate-400">No screening sessions found matching this filter.</p>
+            <p className="text-sm text-slate-400">No screening records match your current filters.</p>
             <p className="text-xs text-slate-500">
-              Open an active campaign link or click "Test Live Participant Screening" to generate your first session.
+              Share a campaign link via Email, Text, or WhatsApp above to begin tracking participant progress.
             </p>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredSessions.map((sess) => {
-              const report = reports.find(r => r.sessionId === sess.id);
-              const campaignObj = campaigns.find(c => c.slug.toLowerCase() === sess.campaignSlug.toLowerCase());
-              return (
-                <div
-                  key={sess.id}
-                  className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-800/80 hover:border-slate-700 transition-all shadow-sm"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold">
-                        {sess.id}
-                      </span>
-                      <span className="font-semibold text-sm text-white">
-                        {sess.participantName !== 'Participant' ? sess.participantName : (report?.candidateName || 'Candidate')}
-                      </span>
-                      <span className="text-slate-500 text-xs">•</span>
-                      <span className="text-xs text-slate-300 font-medium">
-                        {campaignObj?.title || sess.campaignSlug}
-                      </span>
-                      <span className="text-slate-500 text-xs">•</span>
-                      <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                        {sess.modality === 'voice' ? <Mic className="w-3 h-3 text-cyan-400" /> : <MessageSquare className="w-3 h-3 text-purple-400" />}
-                        <span className="capitalize">{sess.modality}</span>
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3">
-                      <span>Started: {new Date(sess.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}, {new Date(sess.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                      {sess.completedAt && (
-                        <span>Completed: {new Date(sess.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                      )}
-                    </div>
-
-                    {sess.disqualificationReason && (
-                      <div className="text-xs text-amber-300/90 bg-amber-950/20 border border-amber-900/30 px-2.5 py-1 rounded-md mt-1">
-                        Hard-Stop: {sess.disqualificationReason}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    {/* Status Badge */}
-                    {sess.status === 'DISQUALIFIED' ? (
-                      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                        DISQUALIFIED
-                      </span>
-                    ) : report?.overallStatus ? (
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                          report.overallStatus === 'QUALIFIED / LOW RISK'
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                            : report.overallStatus === 'CONDITIONAL / MODERATE RISK'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                            : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                        }`}
-                      >
-                        {report.overallStatus} ({report.overallScore}/100)
-                      </span>
-                    ) : (
-                      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
-                        IN PROGRESS
-                      </span>
-                    )}
-
-                    {/* Report CTA */}
-                    {report ? (
-                      <Link
-                        href={`/report/${sess.id}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-md shadow-indigo-600/20 transition-all"
-                      >
-                        <span>View Report</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </Link>
-                    ) : (
-                      <span className="text-xs text-slate-500 italic">No report yet</span>
-                    )}
-                  </div>
+        ) : groupByCategory ? (
+          <div className="space-y-6">
+            {Object.entries(groupedByCategory).map(([catName, items]) => (
+              <div key={catName} className="space-y-3">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-300 border-b border-slate-800 pb-1.5">
+                  <FolderKanban className="w-4 h-4" />
+                  <span>{catName}</span>
+                  <span className="text-slate-500 font-mono">({items.length})</span>
                 </div>
-              );
-            })}
+                <div className="space-y-3">{items.map(renderSessionRow)}</div>
+              </div>
+            ))}
           </div>
+        ) : (
+          <div className="space-y-3">{filteredItems.map(renderSessionRow)}</div>
         )}
       </div>
+
+      {/* Share Screening Invite Modal (Email / Text SMS / WhatsApp + Tracked NOT_STARTED) */}
+      {inviteModalCampaign && (
+        <ShareScreeningWorkflow
+          campaignTitle={inviteModalCampaign.title}
+          campaignSlug={inviteModalCampaign.slug}
+          domainCategory={inviteModalCampaign.domainCategory}
+          shareBaseUrl={inviteModalCampaign.shareBaseUrl}
+          existingSessionId={inviteModalCampaign.existingSessionId}
+          defaultName={inviteModalCampaign.defaultName}
+          defaultEmail={inviteModalCampaign.defaultEmail}
+          defaultPhone={inviteModalCampaign.defaultPhone}
+          onClose={() => setInviteModalCampaign(null)}
+          onInviteCreated={(newSess) => {
+            if (newSess) {
+              setSessions((prev) => [newSess, ...prev.filter((s) => s.id !== newSess.id)]);
+            }
+          }}
+        />
+      )}
+
+      {/* Quick Report Share Modal (For Interested Parties) */}
+      {reportShareModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="max-w-xl w-full glass-panel p-6 rounded-3xl border border-emerald-500/40 bg-[#0b1120] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
+                <Share2 className="w-4 h-4" />
+                <span>Share Completed Report ({reportShareModal.session.id})</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReportShareModal(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-400">
+              {reportShareModal.campaignTitle} • Score: {reportShareModal.report.overallScore}/100 • PII stays masked for external stakeholders.
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={reportShareModal.shareUrl}
+                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono text-emerald-300"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(reportShareModal.shareUrl);
+                  setCopiedReportLink(true);
+                  setTimeout(() => setCopiedReportLink(false), 2000);
+                }}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1"
+              >
+                {copiedReportLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedReportLink ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const subj = encodeURIComponent(`DiagnosticOS Report: ${reportShareModal.campaignTitle} (${reportShareModal.session.id})`);
+                  const body = encodeURIComponent(`Please review the diagnostic report (${reportShareModal.report.overallScore}/100):\n\n${reportShareModal.shareUrl}`);
+                  window.location.href = `mailto:?subject=${subj}&body=${body}`;
+                }}
+                className="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <Mail className="w-3.5 h-3.5" /> Email
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const text = encodeURIComponent(`DiagnosticOS Report (${reportShareModal.campaignTitle} • ${reportShareModal.report.overallScore}/100): ${reportShareModal.shareUrl}`);
+                  window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
+                }}
+                className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const smsBody = encodeURIComponent(`DiagnosticOS Report (${reportShareModal.campaignTitle}): ${reportShareModal.shareUrl}`);
+                  window.location.href = `sms:?&body=${smsBody}`;
+                }}
+                className="py-2 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <MessageSquare className="w-3.5 h-3.5" /> Text / SMS
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Admin AI Models & API Key Settings Modal */}
       <AdminModelSettingsModal

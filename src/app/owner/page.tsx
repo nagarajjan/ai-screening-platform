@@ -32,6 +32,7 @@ import { SUPPORTED_MODELS } from "@/types/models";
 import { SCREENING_TEMPLATES, ScreeningTemplateDefinition } from "@/lib/templates-catalog";
 import AdminModelSettingsModal from "@/components/AdminModelSettingsModal";
 import AdminAuthGate from "@/components/AdminAuthGate";
+import ShareScreeningWorkflow from "@/components/ShareScreeningModal";
 
 const USE_CASE_PRESETS = [
   {
@@ -1034,6 +1035,17 @@ function OwnerStudioContent() {
                     </div>
                   </div>
                 )}
+
+                {/* Multi-Channel Admin Share Workflow (Email / Text SMS / WhatsApp + Tracked NOT_STARTED Invites) */}
+                <div className="pt-3 border-t border-slate-800">
+                  <ShareScreeningWorkflow
+                    inline
+                    campaignTitle={blueprint.title}
+                    campaignSlug={publishedSlug}
+                    domainCategory={effectiveDomain}
+                    shareBaseUrl={shareableUrl}
+                  />
+                </div>
               </div>
             )}
 
