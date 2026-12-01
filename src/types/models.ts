@@ -118,13 +118,35 @@ export const SUPPORTED_MODELS: AIModelOption[] = [
     isPopular: true
   },
 
-  // Ollama (Self-Hosted / Local Llama)
+  // Ollama (Self-Hosted / Local Private Models)
   {
     id: 'ollama-llama3',
-    name: 'Llama 3 (Local Ollama: localhost:11434)',
+    name: 'Ollama Local — Llama 3 (8B)',
     provider: 'ollama',
     contextWindow: '8k tokens',
-    description: '100% on-premises private AI inference for strict compliance and air-gapped environments.'
+    description: '100% private on-premises AI inference for strict compliance & PII isolation.',
+    isPopular: true
+  },
+  {
+    id: 'ollama-llama3.2',
+    name: 'Ollama Local — Llama 3.2',
+    provider: 'ollama',
+    contextWindow: '128k tokens',
+    description: 'Lightweight local Meta Llama 3.2 via Ollama (localhost:11434).'
+  },
+  {
+    id: 'ollama-qwen2.5',
+    name: 'Ollama Local — Qwen 2.5',
+    provider: 'ollama',
+    contextWindow: '32k tokens',
+    description: 'High-accuracy multilingual local reasoning via Ollama.'
+  },
+  {
+    id: 'ollama-mistral',
+    name: 'Ollama Local — Mistral 7B',
+    provider: 'ollama',
+    contextWindow: '32k tokens',
+    description: 'Fast structured JSON local model via Ollama.'
   }
 ];
 

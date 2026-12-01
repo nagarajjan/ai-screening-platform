@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { generateScreeningBlueprint } from '@/lib/gemini';
+import { isAdminAuthenticated } from '@/lib/admin-auth';
 
 export async function POST(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    }
     const body = await req.json();
     const { domainCategory, customCategory, targetAudienceType, screeningObjective, audienceBackgroundDetails, insightCategories } = body;
 

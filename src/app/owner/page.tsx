@@ -22,10 +22,14 @@ import {
   HelpCircle,
   Award,
   Settings,
-  UserCheck
+  UserCheck,
+  Cpu,
+  Lock
 } from "lucide-react";
 import Link from "next/link";
-import { UseCaseType, ParticipantRosterItem, DescriptionContext } from "@/types";
+import { UseCaseType, ParticipantRosterItem, DescriptionContext, ParticipantPiiConfig } from "@/types";
+import { SUPPORTED_MODELS } from "@/types/models";
+import { SCREENING_TEMPLATES, ScreeningTemplateDefinition } from "@/lib/templates-catalog";
 import AdminModelSettingsModal from "@/components/AdminModelSettingsModal";
 import AdminAuthGate from "@/components/AdminAuthGate";
 
@@ -94,11 +98,57 @@ function OwnerStudioContent() {
   const [persistedToCloud, setPersistedToCloud] = useState<boolean>(true);
   const [copied, setCopied] = useState(false);
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+
+  // Per-Screening AI Model Binding (Tie Ollama or Paid Cloud Model to this specific screening)
+  const [assignedModelId, setAssignedModelId] = useState<string>("");
+  const [ollamaModelTag, setOllamaModelTag] = useState<string>("llama3");
+  const [ollamaBaseUrl, setOllamaBaseUrl] = useState<string>("http://localhost:11434");
+
+  // Participant PII Intake & Anonymization Config
+  const [piiConfig, setPiiConfig] = useState<ParticipantPiiConfig>({
+    collectEmail: true,
+    collectAge: true,
+    collectCountry: true,
+    collectPhone: true,
+    collectRace: true,
+    collectGender: true,
+    hidePiiFromAiAndReports: true,
+  });
 
   const effectiveDomain =
     domainCategory === "Custom Domain Category" && customDomain.trim()
       ? customDomain.trim()
       : domainCategory;
+
+  // Instant 1-Click Full Screening Template Loader
+  const handleLoadFullTemplate = (tpl: ScreeningTemplateDefinition) => {
+    setSelectedTemplateId(tpl.id);
+    setSelectedUseCase(tpl.useCaseType);
+    setDomainCategory(tpl.domainCategory);
+    setAudienceType(tpl.audienceType);
+    setAudienceBackground(tpl.audienceBackground);
+    setObjective(tpl.objective);
+    setInsightCategoriesText(tpl.insightCategories.join(", "));
+    setDocText(tpl.defaultDoc);
+    setPiiConfig(tpl.piiConfig);
+    setAssignedModelId(tpl.recommendedModelId);
+
+    const asr_normalization_map: Record<string, string> = {};
+    for (const pair of tpl.blueprint.asr_normalization_pairs || []) {
+      asr_normalization_map[pair.spoken_term] = pair.canonical_term;
+    }
+
+    setBlueprint({
+      domain_category: tpl.domainCategory,
+      audience_type: tpl.audienceType,
+      audience_background: tpl.audienceBackground,
+      objective: tpl.objective,
+      ...tpl.blueprint,
+      asr_normalization_map,
+    });
+    setPublishedSlug(null);
+  };
 
   // Handle Use Case Change
   const handleUseCaseChange = (type: UseCaseType) => {
@@ -254,6 +304,10 @@ function OwnerStudioContent() {
         fileName: docFileName
       } : undefined,
       participant_roster: roster,
+      pii_config: piiConfig,
+      assigned_model_id: assignedModelId || undefined,
+      ollama_model_tag: assignedModelId.startsWith("ollama-") ? ollamaModelTag : undefined,
+      ollama_base_url: assignedModelId.startsWith("ollama-") ? ollamaBaseUrl : undefined,
       ...blueprint,
     };
 
@@ -330,7 +384,11 @@ function OwnerStudioContent() {
             negativeSignals: q.negative_signals || [],
             followUpHint: 'Could you elaborate with specific outcomes?'
           })),
-          asrNormalizationMap: blueprint.asr_normalization_map || {}
+          asrNormalizationMap: blueprint.asr_normalization_map || {},
+          piiConfig,
+          assignedModelId: assignedModelId || '',
+          ollamaModelTag: assignedModelId.startsWith("ollama-") ? ollamaModelTag : '',
+          ollamaBaseUrl: assignedModelId.startsWith("ollama-") ? ollamaBaseUrl : '',
         })
       });
       const resData = await res.json();
@@ -415,6 +473,49 @@ function OwnerStudioContent() {
             >
               Candidate Interview <ExternalLink className="w-3.5 h-3.5" />
             </Link>
+          </div>
+        </div>
+
+        {/* READY-TO-PUBLISH SCREENING TEMPLATES (1-Click Full Load) */}
+        <div className="glass-panel rounded-2xl p-5 border border-indigo-500/30 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label className="text-xs font-bold text-indigo-300 uppercase tracking-wider block">
+                Ready-to-Use Screening Templates (1-Click Full Blueprint Loader)
+              </label>
+              <p className="text-[11px] text-slate-400">
+                Select any pre-configured domain template to immediately populate Gatekeepers, PII rules, Questions, Rubrics, and recommended AI Model.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {SCREENING_TEMPLATES.map((tpl) => {
+              const isSelected = selectedTemplateId === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => handleLoadFullTemplate(tpl)}
+                  className={`p-3.5 rounded-xl text-left border transition-all flex flex-col justify-between gap-2 ${
+                    isSelected
+                      ? "bg-indigo-950/70 border-indigo-400 ring-1 ring-indigo-400 shadow-md"
+                      : "bg-slate-900/70 border-slate-800 hover:border-indigo-500/50 text-slate-300"
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 inline-block">
+                      {tpl.badge}
+                    </span>
+                    <div className="text-xs font-bold text-white leading-snug">{tpl.label}</div>
+                    <p className="text-[11px] text-slate-400 line-clamp-2">{tpl.objective}</p>
+                  </div>
+                  <div className="text-[10px] font-semibold text-emerald-400 flex items-center justify-between pt-1 border-t border-slate-800/80">
+                    <span>{tpl.blueprint.insight_criteria.length} Questions</span>
+                    <span>{tpl.recommendedModelId.startsWith("ollama") ? "Local Ollama" : "Cloud AI"}</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -614,6 +715,152 @@ function OwnerStudioContent() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Step 8: Tie Specific AI Engine (Local Ollama or Paid Cloud Model) to This Screening */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/80 border border-purple-500/30 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-purple-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Cpu className="w-4 h-4 text-purple-400" /> 8. Tie AI Model to This Screening (Local Ollama or Paid Model)
+              </label>
+              <button
+                type="button"
+                onClick={() => setIsModelModalOpen(true)}
+                className="text-[11px] text-purple-300 hover:text-white underline"
+              >
+                Manage API Keys & Test Connection
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-300 block">
+                  Bound AI Engine for This Screening Link
+                </label>
+                <select
+                  value={assignedModelId}
+                  onChange={(e) => setAssignedModelId(e.target.value)}
+                  className="w-full p-2.5 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-white focus:outline-none focus:border-purple-500"
+                >
+                  <option value="">Use Global Platform Default (Configured in AI Settings)</option>
+                  <optgroup label="Local & Private Ollama Models (Zero Cloud PII Exposure)">
+                    {SUPPORTED_MODELS.filter((m) => m.provider === "ollama").map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.contextWindow})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Paid / Cloud Models (OpenAI, Anthropic, Gemini, Groq, FreeModel)">
+                    {SUPPORTED_MODELS.filter((m) => m.provider !== "ollama").map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.contextWindow})
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+
+              <div className="text-[11px] text-slate-400 bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex items-center">
+                {assignedModelId.startsWith("ollama-") ? (
+                  <span>
+                    <strong className="text-emerald-300">Private Ollama Binding Active:</strong> Evaluation turns & reports stay on your Ollama instance and will never silently leak to external cloud APIs.
+                  </span>
+                ) : assignedModelId ? (
+                  <span>
+                    <strong className="text-purple-300">Bound Model ({assignedModelId}):</strong> This screening will route AI evaluation and diagnostic synthesis specifically through this model.
+                  </span>
+                ) : (
+                  <span>
+                    Uses whichever active model and key you configured under <strong>AI Models & API Keys</strong>.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {assignedModelId.startsWith("ollama-") && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300 block">
+                    Ollama Model Tag (e.g. llama3, llama3.2, qwen2.5, mistral)
+                  </label>
+                  <input
+                    type="text"
+                    value={ollamaModelTag}
+                    onChange={(e) => setOllamaModelTag(e.target.value)}
+                    placeholder="llama3"
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-white font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300 block">
+                    Ollama Endpoint URL
+                  </label>
+                  <input
+                    type="text"
+                    value={ollamaBaseUrl}
+                    onChange={(e) => setOllamaBaseUrl(e.target.value)}
+                    placeholder="http://localhost:11434"
+                    className="w-full p-2.5 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-white font-mono"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Step 9: Participant PII Intake & Masking Settings */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/80 border border-emerald-500/30 space-y-3">
+            <label className="text-xs font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Lock className="w-4 h-4 text-emerald-400" /> 9. Top Intake Fields & PII Privacy Shield (Shown Above Survey)
+            </label>
+            <p className="text-[11px] text-slate-400">
+              Email, Age, and Country are collected at the top of the screening link. Configure optional demographic fields and enforce PII masking.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Email (Required)</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Age (Required)</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Country (Required)</span>
+              </div>
+              <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={piiConfig.collectPhone}
+                  onChange={(e) => setPiiConfig({ ...piiConfig, collectPhone: e.target.checked })}
+                />
+                <span>Phone (Optional)</span>
+              </label>
+              <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={piiConfig.collectRace}
+                  onChange={(e) => setPiiConfig({ ...piiConfig, collectRace: e.target.checked })}
+                />
+                <span>Race (Optional)</span>
+              </label>
+              <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(piiConfig.collectGender)}
+                  onChange={(e) => setPiiConfig({ ...piiConfig, collectGender: e.target.checked })}
+                />
+                <span>Gender (Optional)</span>
+              </label>
+              <label className="sm:col-span-2 p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/40 text-emerald-200 flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={piiConfig.hidePiiFromAiAndReports}
+                  onChange={(e) => setPiiConfig({ ...piiConfig, hidePiiFromAiAndReports: e.target.checked })}
+                />
+                <span>Hide PII in AI & Shared Reports (Default On)</span>
+              </label>
+            </div>
           </div>
 
           {/* AI Auto-Architect Trigger */}

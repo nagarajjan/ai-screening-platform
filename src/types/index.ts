@@ -81,6 +81,27 @@ export interface ParticipantRosterItem {
   inviteUrl?: string;
 }
 
+export interface ParticipantPiiConfig {
+  collectEmail: boolean;
+  collectAge: boolean;
+  collectCountry: boolean;
+  collectPhone: boolean;
+  collectRace: boolean;
+  collectGender?: boolean;
+  hidePiiFromAiAndReports: boolean;
+}
+
+export interface ParticipantIntakeData {
+  displayName?: string;
+  email: string;
+  age: number | string;
+  country: string;
+  phone?: string;
+  race?: string;
+  gender?: string;
+  hidePiiRequested: boolean;
+}
+
 export interface Campaign {
   id: string;
   slug: string;
@@ -100,6 +121,10 @@ export interface Campaign {
   asrNormalizationMap: Record<string, string>;
   descriptionContext?: DescriptionContext;
   participantRoster?: ParticipantRosterItem[];
+  piiConfig?: ParticipantPiiConfig;
+  assignedModelId?: string;
+  ollamaModelTag?: string;
+  ollamaBaseUrl?: string;
   totalMaxPoints?: number;
   status: 'active' | 'draft' | 'archived';
   createdAt: string;
@@ -116,6 +141,7 @@ export interface Session {
   status: 'IN_PROGRESS' | 'COMPLETED' | 'DISQUALIFIED';
   disqualificationReason?: string;
   stage1Answers: Record<string, any>;
+  participantIntake?: ParticipantIntakeData;
   currentQuestionIndex: number;
   createdAt: string;
   completedAt?: string;
@@ -254,5 +280,7 @@ export interface ScreeningReport {
   strategicRecommendations: StrategicRecommendations;
   progressiveRoadmap: ProgressiveRoadmap;
   adminVerification?: AdminVerificationMeta;
+  participantIntake?: ParticipantIntakeData;
+  modelUsed?: string;
   createdAt: string;
 }

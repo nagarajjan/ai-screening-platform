@@ -88,9 +88,20 @@ async function invokeModel(
   modelId: string,
   prompt: string,
   systemInstruction: string | undefined,
-  config: AdminAIConfig
+  config: AdminAIConfig,
+  ollamaOptions?: { ollamaModelTag?: string; ollamaBaseUrl?: string }
 ): Promise<{ text: string; modelUsed: string; provider: string } | null> {
-  const modelMeta = SUPPORTED_MODELS.find(m => m.id === modelId) || SUPPORTED_MODELS[0];
+  const matchedMeta = SUPPORTED_MODELS.find(m => m.id === modelId);
+  const isCustomOllama = modelId.startsWith('ollama-') || modelId.startsWith('ollama:');
+  const modelMeta = matchedMeta || (isCustomOllama
+    ? {
+        id: modelId,
+        name: `Ollama (${ollamaOptions?.ollamaModelTag || modelId.replace(/^ollama[:-]/, '')})`,
+        provider: 'ollama' as const,
+        contextWindow: '32k tokens',
+        description: 'Custom Ollama local model',
+      }
+    : SUPPORTED_MODELS[0]);
 
   // 1. Google Gemini Provider
   if (modelMeta.provider === 'google') {
@@ -224,14 +235,15 @@ async function invokeModel(
     }
   }
 
-  // 5. Local Ollama Provider (Llama 3 Local)
+  // 5. Local Ollama Provider (Privacy-Preserving Local Inference)
   if (modelMeta.provider === 'ollama') {
-    const baseUrl = config.apiKeys.ollamaBaseUrl || 'http://localhost:11434';
+    const baseUrl = (ollamaOptions?.ollamaBaseUrl || config.apiKeys.ollamaBaseUrl || process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/$/, '');
+    const ollamaModel = ollamaOptions?.ollamaModelTag?.trim() || modelId.replace(/^ollama[:-]/, '') || 'llama3';
     const res = await fetch(`${baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'llama3',
+        model: ollamaModel,
         format: 'json',
         messages: [
           ...(systemInstruction ? [{ role: 'system', content: systemInstruction }] : []),
@@ -243,21 +255,32 @@ async function invokeModel(
     if (res.ok) {
       const json = await res.json();
       const text = json.message?.content;
-      if (text) return { text, modelUsed: modelMeta.name, provider: 'Local Ollama (Llama 3)' };
+      if (text) return { text, modelUsed: `Ollama (${ollamaModel})`, provider: 'Local Ollama' };
     }
   }
 
   return null;
 }
 
-// Universal AI Caller dispatching to the configured provider with automatic key-aware fallback
+// Universal AI Caller dispatching to the configured or campaign-bound provider
 export async function callConfiguredAI(
   prompt: string,
   systemInstruction?: string,
-  modelOverride?: string
+  modelOverride?: string,
+  ollamaOptions?: { ollamaModelTag?: string; ollamaBaseUrl?: string }
 ): Promise<{ text: string; modelUsed: string; provider: string } | null> {
   const config = getAdminAIConfig();
   const primaryModelId = modelOverride || config.selectedModelId;
+
+  // If campaign explicitly binds Local Ollama, keep execution strictly local/private (no silent cloud fallback)
+  if (primaryModelId.startsWith('ollama-') || primaryModelId.startsWith('ollama:')) {
+    try {
+      return await invokeModel(primaryModelId, prompt, systemInstruction, config, ollamaOptions);
+    } catch (err) {
+      console.warn(`Local Ollama call failed for ${primaryModelId}:`, err);
+      return null;
+    }
+  }
 
   const fallbackOrder = [
     primaryModelId,
@@ -272,7 +295,7 @@ export async function callConfiguredAI(
     if (!candidateId || tried.has(candidateId)) continue;
     tried.add(candidateId);
     try {
-      const result = await invokeModel(candidateId, prompt, systemInstruction, config);
+      const result = await invokeModel(candidateId, prompt, systemInstruction, config, ollamaOptions);
       if (result) return result;
     } catch (err) {
       console.warn(`Universal AI call error for ${candidateId}:`, err);

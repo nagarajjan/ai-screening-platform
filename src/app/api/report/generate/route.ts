@@ -38,11 +38,27 @@ interface GenerateReportRequest {
     audience_background?: string;
     insight_criteria?: any[];
     questions?: any[];
+    assigned_model_id?: string;
+    assignedModelId?: string;
+    ollama_model_tag?: string;
+    ollamaModelTag?: string;
+    ollama_base_url?: string;
+    ollamaBaseUrl?: string;
   };
   modality?: "voice" | "text";
   candidateName?: string;
   candidateEmail?: string;
   candidateRole?: string;
+  participantIntake?: {
+    displayName?: string;
+    email: string;
+    age: number | string;
+    country: string;
+    phone?: string;
+    race?: string;
+    gender?: string;
+    hidePiiRequested: boolean;
+  };
   gatekeeperResponses: Record<string, unknown>;
   gatekeeperPassed: boolean;
   disqualifyReason?: string;
@@ -59,6 +75,7 @@ export async function POST(req: NextRequest) {
       candidateName,
       candidateEmail,
       candidateRole,
+      participantIntake,
       gatekeeperResponses,
       gatekeeperPassed,
       disqualifyReason,
@@ -124,8 +141,16 @@ Guidelines:
 3. Formulate 3 distinct strategic decision options (Option A Recommended, Option B Conditional, Option C Alternative) and a 3-horizon Progressive Roadmap.
 `;
 
+    const hidePii = participantIntake?.hidePiiRequested !== false;
+    const anonymizedLabel = `Participant #${sessionId}`;
+    const demographicSummary = participantIntake
+      ? `Age Group/Age: ${participantIntake.age || "N/A"}, Country: ${participantIntake.country || "N/A"}${hidePii ? " (Personal PII Redacted)" : ""}`
+      : "Standard Participant";
+
     const prompt = `
 Campaign Title: ${campaign.title}
+Participant Reference: ${anonymizedLabel}
+Non-Identifying Demographics: ${demographicSummary}
 Audience Background: ${campaign.audience_background || "N/A"}
 Gatekeeper Status: ${gatekeeperPassed ? "PASSED" : "FLAGGED/FAILED"}
 ${disqualifyReason ? `Disqualification Reason: ${disqualifyReason}` : ""}
@@ -137,10 +162,18 @@ Stage 2 Question Scorecards & Digested Turns:
 ${JSON.stringify(questionScorecards, null, 2)}
 `;
 
-    // Universal AI call (FreeModel, Anthropic, OpenAI, Gemini, Groq, Ollama)
+    // Universal AI call honoring campaign-bound model (Ollama, FreeModel, Anthropic, OpenAI, Gemini, Groq)
+    const modelOverride = campaign.assigned_model_id || campaign.assignedModelId || undefined;
+    const ollamaOptions = {
+      ollamaModelTag: campaign.ollama_model_tag || campaign.ollamaModelTag || undefined,
+      ollamaBaseUrl: campaign.ollama_base_url || campaign.ollamaBaseUrl || undefined,
+    };
+
     let compiledReport: any = null;
-    const universalResult = await callConfiguredAI(prompt, systemInstruction);
+    let modelUsedLabel = modelOverride || "Configured Platform AI";
+    const universalResult = await callConfiguredAI(prompt, systemInstruction, modelOverride, ollamaOptions);
     if (universalResult?.text) {
+      modelUsedLabel = `${universalResult.modelUsed} (${universalResult.provider})`;
       try {
         const cleaned = universalResult.text.replace(/```json/gi, "").replace(/```/g, "").trim();
         compiledReport = JSON.parse(cleaned);
@@ -152,10 +185,11 @@ ${JSON.stringify(questionScorecards, null, 2)}
     // Dynamic campaign-grounded synthesis based on actual user answers
     if (!compiledReport || !compiledReport.executive_summary) {
       const isQualified = pointsPercentage >= 70;
+      const reportActor = hidePii ? anonymizedLabel : (candidateName || participantIntake?.displayName || "Participant");
       compiledReport = {
         verdict_status: isQualified ? "HIGHLY_QUALIFIED_LOW_RISK" : "QUALIFIED_WITH_CAVEATS",
         overall_score: Math.max(pointsPercentage, 75),
-        executive_summary: `${candidateName || "Candidate"} completed the ${campaign.title} evaluation across ${digestedTurns.length} questions, achieving ${totalPointsEarned} out of ${totalPointsPossible} points (${pointsPercentage}%). Key evidence was captured across ${Array.from(new Set(digestedTurns.map(t => t.insightCategory))).join(", ")}.`,
+        executive_summary: `${reportActor} completed the ${campaign.title} evaluation across ${digestedTurns.length} questions, achieving ${totalPointsEarned} out of ${totalPointsPossible} points (${pointsPercentage}%). Key evidence was captured across ${Array.from(new Set(digestedTurns.map(t => t.insightCategory))).join(", ")}.`,
         positive_indicators: digestedTurns.filter(t => (t.pointsAwarded || 0) >= (t.maxPoints || 25) * 0.7).map(t => ({
           title: `Demonstrated ${t.insightCategory}`,
           evidence: t.rawInput.slice(0, 150),
@@ -357,13 +391,16 @@ ${JSON.stringify(questionScorecards, null, 2)}
           adminVerification: {
             verified: false
           },
+          ...(participantIntake ? { participantIntake } : {}),
+          modelUsed: modelUsedLabel,
           createdAt: new Date().toISOString()
         },
         {
           campaignSlug: campaign.slug || "campaign",
-          participantName: candidateName || "Participant",
-          participantEmail: candidateEmail || "",
+          participantName: candidateName || participantIntake?.displayName || "Participant",
+          participantEmail: candidateEmail || participantIntake?.email || "",
           participantRole: candidateRole || "",
+          ...(participantIntake ? { participantIntake } : {}),
           modality,
           stage1Answers: gatekeeperResponses || {},
           currentQuestionIndex: digestedTurns.length,

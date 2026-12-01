@@ -44,7 +44,7 @@ import {
   Cell,
   Legend,
 } from "recharts";
-import { QuestionScorecard, AdminVerificationMeta } from "@/types";
+import { QuestionScorecard, AdminVerificationMeta, ParticipantIntakeData } from "@/types";
 import AdminAuthGate from "@/components/AdminAuthGate";
 
 interface ReportPayload {
@@ -52,10 +52,13 @@ interface ReportPayload {
   accessMode?: "admin" | "stakeholder";
   shareToken?: string;
   adminVerification?: AdminVerificationMeta;
+  modelUsed?: string;
   modality?: "voice" | "text";
   candidate_name?: string;
   candidate_email?: string;
   candidate_role?: string;
+  maskedIntake?: ParticipantIntakeData;
+  rawIntake?: ParticipantIntakeData;
   generatedAt: string;
   campaignMeta: {
     title: string;
@@ -136,10 +139,11 @@ function ScreeningReportContent() {
   const [adminNotes, setAdminNotes] = useState("");
   const [verifying, setVerifying] = useState(false);
 
-  // Share Panel State
+  // Share Panel & PII Visibility State
   const [showSharePanel, setShowSharePanel] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [revealPii, setRevealPii] = useState(false);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -579,6 +583,11 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
                 )}
                 Session: <span className="font-mono text-indigo-300">{report.sessionId}</span> • Generated:{" "}
                 {new Date(report.generatedAt).toLocaleString()}
+                {report.modelUsed && (
+                  <span className="ml-2 text-purple-300">
+                    • AI Model: <strong>{report.modelUsed}</strong>
+                  </span>
+                )}
               </p>
             </div>
 
@@ -591,6 +600,73 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
               {report.verdict_status?.replace(/_/g, " ")}
             </span>
           </div>
+
+          {/* PARTICIPANT INTAKE & PII PRIVACY SUMMARY (Masked by Default) */}
+          {(report.maskedIntake || report.rawIntake) && (
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-emerald-500/25 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>
+                    Participant Profile & Demographics (
+                    {revealPii && isAdminMode ? "Admin PII Revealed" : "PII Protected / Masked"})
+                  </span>
+                </div>
+                {isAdminMode && report.rawIntake && (
+                  <button
+                    type="button"
+                    onClick={() => setRevealPii(!revealPii)}
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition-colors"
+                  >
+                    {revealPii ? "Hide / Mask PII" : "Admin: Reveal PII"}
+                  </button>
+                )}
+              </div>
+              {(() => {
+                const activeIntake =
+                  revealPii && isAdminMode && report.rawIntake
+                    ? report.rawIntake
+                    : report.maskedIntake || report.rawIntake;
+                if (!activeIntake) return null;
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <span className="text-[10px] text-slate-500 block uppercase">Name / ID</span>
+                      <span className="text-slate-200 font-semibold">
+                        {activeIntake.displayName || report.candidate_name || "Participant"}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <span className="text-[10px] text-slate-500 block uppercase">Email</span>
+                      <span className="text-slate-200 font-mono text-[11px] break-all">
+                        {activeIntake.email || "—"}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <span className="text-[10px] text-slate-500 block uppercase">Age</span>
+                      <span className="text-slate-200 font-semibold">{activeIntake.age || "—"}</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <span className="text-[10px] text-slate-500 block uppercase">Country</span>
+                      <span className="text-slate-200 font-semibold">{activeIntake.country || "—"}</span>
+                    </div>
+                    {activeIntake.phone && (
+                      <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block uppercase">Phone</span>
+                        <span className="text-slate-200 font-mono text-[11px]">{activeIntake.phone}</span>
+                      </div>
+                    )}
+                    {activeIntake.race && (
+                      <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block uppercase">Race / Ethnicity</span>
+                        <span className="text-slate-200">{activeIntake.race}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
 
           {/* TOP ANALYTICS DASHBOARD: KPI SUMMARY CARDS */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

@@ -1,132 +1,144 @@
-# 📖 User Manual: AI Screening & Diagnostic Platform
+# 📖 Complete User Manual: Step-by-Step Guide for All Functionality
 
-This comprehensive user manual covers both **Administrator & Management workflows** and **Candidate / Customer interview workflows**.
-
----
-
-# SECTION 1: Administrator & Management Guide
-
-## 1.1 Managing AI Models & API Keys
-The platform includes a universal multi-model engine supporting **OpenAI**, **Google Gemini**, **Meta Llama (via Groq)**, **Anthropic Claude**, and **Local Ollama**.
-
-### Steps to Configure AI Models:
-1. Open [http://localhost:3001/owner](http://localhost:3001/owner) or [http://localhost:3001/owner/dashboard](http://localhost:3001/owner/dashboard).
-2. Click the **"🤖 AI Models & API Keys"** button in the top navigation bar.
-3. In the modal:
-   - **Select Active Model**: Pick from flagship choices:
-     - `Google Gemini 2.5 Flash` (Fastest, ultra-responsive live interviews)
-     - `Google Gemini 2.5 Pro` (Exhaustive diagnostic reasoning)
-     - `OpenAI GPT-4o` (Omni multi-modal standard)
-     - `OpenAI GPT-4o Mini` (Cost-effective high throughput)
-     - `OpenAI o1 Reasoning` (Deep risk and causality analysis)
-     - `Meta Llama 3.3 70B (Groq)` (Blazing fast 500+ tok/s LPUs)
-     - `Claude 3.5 Sonnet` (Nuanced tone and rubric alignment)
-     - `Local Ollama (llama3)` (100% private on-premises offline inference)
-   - **Enter API Key**: Enter your key in the corresponding provider field (`sk-...`, `AIza...`, `gsk_...`, etc.).
-   - **Test Connection**: Click **"Test Connection"** to verify ping and credentials.
-   - **Save**: Click **"Save Configuration"**. Keys are encrypted/masked and persisted in `data/ai-config.json`.
+This manual provides step-by-step instructions for every feature in the **DiagnosticOS AI Screening & Diagnostic Platform** across **Administrator**, **Candidate / Customer**, and **External Stakeholder** roles.
 
 ---
 
-## 1.2 Creating Custom Screening Campaigns
-The platform is 100% domain-agnostic. You can create screening campaigns for:
-- Corporate leadership & executive hiring
-- Clinical trial adverse event intake & pharmacovigilance
-- Customer onboarding & satisfaction discovery
-- Technical engineering diagnostics
+# PART 1: Administrator Guide (Restricted Access)
 
-### Campaign Creation Steps:
-1. Navigate to [http://localhost:3001/owner](http://localhost:3001/owner).
-2. Fill out the **Campaign Creator Form**:
-   - **Campaign Slug**: Unique URL path (e.g., `ai-adoption-leader-2026`).
-   - **Campaign Title**: Full title (e.g., `VP of Enterprise AI Adoption & Transformation`).
-   - **Domain Category**: Select or type your industry (Healthcare, Legal, Engineering, Customer Service, etc.).
-   - **Target Audience**: Who is being screened (e.g., Senior Executives, Post-op Patients, Enterprise Clients).
-   - **Tone & Persona**: Conversational, Clinical, Inquisitive, or Formal.
-   - **Stage 1 Gatekeeper Criteria**: Non-negotiable baseline requirements (years of experience, certifications, etc.).
-   - **Evaluation Criteria & Weightings**: Rubric dimensions (e.g., Strategic Vision 30%, Risk Mitigation 30%, Change Management 40%).
-3. Click **"Generate AI Blueprint"**.
-4. The system automatically generates:
-   - Dynamic multi-stage questions
-   - 0-10 point rubric scorecards with positive signals and red flags
-   - ASR normalization pairs (ensuring acronyms like `HIPAA`, `Kubernetes`, `RAG` transcribe cleanly).
-5. Review and edit the questions or rubrics, then click **"Publish Campaign"**.
-6. The candidate link is immediately active at `http://localhost:3001/screen/[your-slug]`.
+## 1.1 Signing In as Administrator
+Only Administrators can create screenings, share/publish candidate links, configure AI models, and verify reports.
+
+1. Open `/owner` or `/owner/dashboard` (or click **Admin Dashboard** / **Create Screening** in the header).
+2. On the **Administrator Verification Required** screen, enter the **Administrator Passcode**:
+   - Default passcode: `admin2026`
+   - Custom production passcode: set `ADMIN_PASSCODE` in your Vercel Environment Variables or `.env`.
+3. Click **Unlock Administrator Workspace**. Your session remains verified for 7 days until you click **Sign Out**.
 
 ---
 
-## 1.3 Monitoring Submissions & Management Dashboard
-1. Navigate to [http://localhost:3001/owner/dashboard](http://localhost:3001/owner/dashboard).
-2. The dashboard displays:
-   - **Total Completed Screenings**
-   - **Average Candidate Score**
-   - **High-Potential / Flagged Candidate Ratios**
-   - **Live Candidate Dossier Table**: Shows Interview Reference ID (`INTV-XXXXXX`), Candidate Name, Campaign Title, Modality (Voice vs. Text), Completed Timestamp, Overall Score (0-100), and Status.
-3. Click **"View Full Dossier"** next to any record to open the detailed diagnostic report (`/report/[sessionId]`).
+## 1.2 Configuring Global AI Models & API Keys
+1. Inside `/owner` or `/owner/dashboard`, click **AI Models & API Keys**.
+2. Choose your global fallback model (`FreeModel Claude Haiku 5.5`, `Google Gemini 2.5 Flash/Pro`, `OpenAI GPT-4o`, `Meta Llama 3.3 Groq`, `Anthropic Claude 3.5 Sonnet`, or `Local Ollama`).
+3. Enter the corresponding API key (or Ollama Base URL `http://localhost:11434`).
+4. Click **Test Connection** to verify live response latency, then click **Save Configuration**.
 
 ---
 
-## 1.4 Generating & Sharing Candidate Links
-Administrators can share campaign links in multiple formats:
+## 1.3 Creating a Screening Campaign (Step-by-Step)
 
-1. **Standard Anonymous Link**:
-   `http://localhost:3000/screen/[campaign-slug]`
-2. **Forced Modality Links**:
-   - Voice Only: `http://localhost:3000/screen/[campaign-slug]?mode=voice`
-   - Text Only: `http://localhost:3000/screen/[campaign-slug]?mode=text`
-3. **Personalized Customer Invitations**:
-   Pre-populate the candidate's name, email, and role:
-   `http://localhost:3000/screen/[campaign-slug]?name=Sarah+Connor&email=sarah@cyberdyne.com&role=VP+Security&mode=voice`
-   - Greets candidate warmly by name.
-   - Binds the candidate's official details to their analytical report upon completion.
-4. **Internet Distribution via Cloudflare Tunnel**:
-   Run `npx cloudflared tunnel --url http://localhost:3000` to share a public HTTPS link with external clients worldwide.
+### Method A: 1-Click Ready-to-Use Template (Fastest)
+1. Open `/owner`.
+2. In the **Ready-to-Use Screening Templates** bar at the top, click one of the 5 pre-built templates:
+   - **Candidate & Leadership Interview**
+   - **Design Thinking & UX Survey**
+   - **Customer Discovery & Product Feedback**
+   - **Healthcare / Clinical Privacy Screener (Ollama)**
+   - **Enterprise Compliance & Risk Audit**
+3. The entire form—Domain, Audience, Objective, PII configuration, recommended AI/Ollama model, Stage 1 Gatekeepers, Stage 2 Questions, Scoring Rubrics, and ASR pairs—loads immediately.
 
----
-
-# SECTION 2: Candidate / Customer Interview Guide
-
-## 2.1 Interview Setup & Modality Choice
-When a candidate clicks their invitation link (e.g., `http://localhost:3001/screen/ai-adoption-leader-2026`):
-1. **Modality Selection**:
-   - **Voice Interview Mode (Mic)**: Ideal for hands-free, spoken conversations.
-   - **Text Interview Mode (Keyboard)**: Accessible fallback for noisy environments or candidates without microphone access.
-2. Clicking **"Start Voice Interview"** requests browser mic permission. Candidates should click **"Allow"**.
+### Method B: Custom AI Auto-Architect Blueprint
+1. Select a preset or enter custom values in Steps 1–7:
+   - **1. Domain Category** & **2. Target Audience**
+   - **3. Product / Job / Survey Description Context** (paste text or upload `.txt`, `.md`, `.json`)
+   - **4. Audience Background**, **5. Screening Objective**, **6. Insight Categories**
+   - **7. Candidate / Customer Roster CSV** (optional — generates per-person invite links)
+2. Click **Auto-Generate Screening Blueprint from Criteria** to let the AI design custom Stage 1 Gatekeepers and Stage 2 Questions with rubrics.
 
 ---
 
-## 2.2 Voice Interview Experience (Step-by-Step)
-1. **Audio Question Playback**:
-   - The platform speaks each question aloud using natural browser speech synthesis.
-   - The question text remains permanently on screen for continuous visual reference.
-   - A **"🔊 Re-play Audio"** button is always accessible if the candidate wishes to hear the question again.
-2. **Progress Stepper & Step Pills**:
-   - Top banner clearly shows: `Question 1 of 4 • 25% Completed`.
-   - Visual step pills (`1`, `2`, `3`, `4`) indicate current status:
-     - Blue glow: Currently active question
-     - Solid emerald check: Completed questions
-     - Slate gray: Upcoming questions
-3. **Live Spoken Answer Typing**:
-   - The candidate clicks **"🎤 Start Speaking (Mic)"**.
-   - An active recording timer appears: `● Recording Active (12s) LIVE`.
-   - Words spoken by the candidate type out in real-time in the large answer text area.
-   - **Candidate Edit Freedom**: The candidate can freely edit, fix typos, or add bullet points directly with their keyboard if desired.
-4. **Submitting the Answer via "Done" Button**:
-   - While answering questions 1 to 3, the button displays: **`✓ Done with Question X (Next Question)`**.
-   - On the final question (e.g. Question 4), the button automatically shifts to: **`✓ Done & Finish Interview (Generate Report)`**.
-   - Clicking Done stops the microphone cleanly, captures any buffered audio chunks, submits the transcript turn to the AI evaluation engine, and advances to the next question.
-5. **Submitted Answers for Reference**:
-   - Below the active answering area, an accordion titled **"Your Submitted Answers for Reference"** allows candidates to review their verbatim answers from earlier questions at any time.
+## 1.4 Tying Ollama or a Paid Cloud Model to a Screening (Step 8)
+Every screening campaign can run on its own dedicated AI model:
+
+1. Scroll to **8. Tie AI Model to This Screening (Local Ollama or Paid Model)**.
+2. Choose from the dropdown:
+   - **Use Global Platform Default**: Inherits the global setting from **AI Models & API Keys**.
+   - **Local & Private Ollama Models**: Choose `Ollama Local — Llama 3`, `Llama 3.2`, `Qwen 2.5`, or `Mistral 7B`.
+     - Specify the **Ollama Model Tag** (e.g., `llama3`, `qwen2.5`, `mistral`, `deepseek-r1`) and **Ollama Endpoint URL** (default `http://localhost:11434`).
+     - **Privacy Guarantee:** Screenings tied to Ollama execute strictly on your Ollama endpoint and never silently fall back to external cloud APIs.
+   - **Paid / Cloud Models**: Choose `GPT-4o`, `GPT-4o Mini`, `OpenAI o1`, `Claude 3.5 Sonnet`, `Gemini 2.5 Pro/Flash`, `Groq Llama 3.3 70B`, or `FreeModel Claude Haiku 5.5`.
 
 ---
 
-## 2.3 Candidate Completion & Confidentiality Notice
-Once the final question is submitted:
-1. The candidate is presented with the **Official Completion Screen**.
-2. Key features:
-   - **Unique Interview Reference ID**: e.g., `INTV-6B18DE` with a one-click **"Copy ID"** button.
-   - **Session Details**: Campaign Title, Date/Time, Modality (Voice with Microphone), Total Questions Answered.
-   - **Confidentiality & Administrator Routing Notice**:
-     > *"Thank you for completing this screening session. Your responses and audio transcription have been securely transmitted to the hiring / management team for executive review. Diagnostic evaluations and scoring are kept confidential and are accessible only to the organization administrator."*
-3. **Candidate Privacy Guarantee**:
-   - At no point does the candidate see proprietary diagnostic scores, internal red flags, rubric ratings, or comparative rank.
+## 1.5 Configuring Top PII Intake & Privacy Masking (Step 9)
+1. Scroll to **9. Top Intake Fields & PII Privacy Shield (Shown Above Survey)**.
+2. **Always Collected at Top of Link:** `Email Address` (Required), `Age` (Required), `Country` (Required), plus optional `Full Name or Alias`.
+3. Check/uncheck optional demographic fields:
+   - `Phone (Optional)`
+   - `Race (Optional)`
+   - `Gender (Optional)`
+4. Ensure **Hide PII in AI & Shared Reports (Default On)** is checked so participant names, emails, phone numbers, and race are redacted from third-party AI prompts and masked on reports.
+
+---
+
+## 1.6 Publishing & Sharing Links to Candidates / Customers
+1. Review or edit questions, Mandatory/Optional flags, and point weights in the Blueprint Review section.
+2. Click **Publish & Generate Audience Link**.
+3. Copy and send any of the generated links:
+   - **Default Link** (`/screen/<slug>`) — lets participant pick Voice or Text.
+   - **Voice Interview Link** (`?mode=voice`) — pre-selects Voice mode.
+   - **Text Chat Link** (`?mode=text`) — pre-selects Text mode.
+   - **Personalized Roster Links** (`?name=...&email=...&role=...`) — pre-fills participant identity.
+   - *(Note: On Vercel without Upstash Redis KV, custom campaigns automatically include a `?cfg=...` portable payload so external users can open them on any device).*
+
+---
+
+## 1.7 Reviewing, Verifying, Sharing & Downloading Reports (Admin Only)
+
+### Opening a Report
+1. Visit `/owner/dashboard` (sign in with Admin passcode if prompted).
+2. Confirm the **Storage Status** banner at the top (for multi-device cloud persistence on Vercel, connect Upstash Redis / Vercel KV).
+3. Under **Screening Sessions & Reports**, click **View Report** next to any submission.
+
+### Reading the Executive Dashboard & Visual Graphs (Top of Report)
+At the top of every report, you will see:
+1. **Participant Profile & PII Privacy Card:** Displays `Age` and `Country`, with `Name`, `Email`, `Phone`, and `Race` **masked by default**. Administrators can click **Admin: Reveal PII** to inspect raw identity fields.
+2. **4 KPI Summary Cards:** **AI Fit Score (`/100`)**, **Rubric Score (`%` & points)**, **Positive vs. Risk Signal Balance**, and **Question Count / Modality / Gatekeeper Status**.
+3. **3 Interactive Charts:**
+   - **Competency & Pillar Radar Chart:** Visualizes strengths and gaps (`0–100`) across all evaluation pillars.
+   - **Question Scoring Breakdown Bar Chart:** Compares `Earned` vs. `Max` points for every question (`Q1`, `Q2`, ...).
+   - **Positive vs. Risk Signal Balance Donut Chart:** Shows ratio of verified positive signals vs. gaps/risks.
+4. **Detailed Sections Below Dashboard:** Executive Synthesis, Gatekeeper Responses, Question Scorecards (including **Participant Answer**, **Additional Comments**, **Rubric Feedback**, and playable **Voice Recording** audio clips), Positive/Negative Matrix, Category Breakdowns, 3 Strategic Options, Roadmap, and Verbatim Transcript.
+
+### Administrator Verification
+1. Scroll to **Administrator Report Verification Control** inside the report.
+2. Enter your **Verifier Name** (e.g., `HR Admin`) and **Verification Notes / Panel Decision**.
+3. Click **Verify & Approve Report**. The report header updates to a green **Verified by ...** badge.
+
+### Sharing Report with Interested Parties (Email, WhatsApp, Slack/Teams, Secure Link)
+1. Click **Share to Interested Party** in the top action bar of the report.
+2. A secure read-only **Stakeholder Report URL** (`/report/[sessionId]?shareToken=...`) is generated.
+   - Interested parties holding this link can view ONLY this specific report (with PII masked) and **cannot** open Admin Studio, Dashboard, or other candidate reports.
+3. Choose your sharing channel:
+   - **Copy Secure Link** (send via any messaging or ATS tool)
+   - **Share via Email** (opens your email client pre-filled with Executive Summary, Score, Verdict, Verification status, and Secure Link)
+   - **Share via WhatsApp** (pre-filled executive summary + link)
+   - **Copy Brief for Slack / Teams** (formatted summary + link)
+
+### Downloading Reports
+Use the top bar buttons to export in any format:
+- **Print / PDF** (clean print layout)
+- **Markdown** (`report_<sessionId>.md`)
+- **CSV** (`scorecard_<sessionId>.csv` for Excel / HR / ATS import)
+- **JSON** (`report_<sessionId>.json`)
+
+---
+
+# PART 2: Candidate / Customer Guide (Shared Screening Link)
+
+1. **Open the Invitation Link** sent by the Administrator (`/screen/<slug>`).
+   - *Security Notice:* Participant links show a locked screening portal with **no access** to Admin pages, scorecards, or reports.
+2. **Complete Top Participant Profile & PII Privacy Card:**
+   - Enter **Email Address** (required), **Age** (required), and **Country** (required).
+   - Optionally enter **Full Name/Alias**, **Phone Number**, **Race / Ethnicity**, or **Gender**.
+   - Keep **Hide My PII** checked to redact your personal identifiers from AI processing and stakeholder reports.
+3. **Answer Stage 1 Gatekeeper & Pick Mode:** Answer eligibility questions, choose **Voice Interview** or **Text Chat Interview**, check consent, and click **Continue**.
+4. **Voice Mode Answering + Comments:**
+   - Listen to the question audio (click **Re-play Audio** anytime).
+   - Click **Start Speaking (Mic)** and allow browser microphone permission. Speak naturally while watching live speech-to-text and the microphone signal meter.
+   - Click **Stop & Save Audio** to review/play back your recorded voice clip or edit typed text.
+   - Optionally type extra context into **Additional Comments or Clarifications (Optional)**.
+   - Click **✓ Done with Question X** (or **✓ Done & Finish Interview** on the last question).
+5. **Completion Screen:**
+   - Save your **Interview Reference ID** (`INTV-XXXXXX`).
+   - Your answers are transmitted securely to the Administrator. You will **never** see confidential scores or diagnostic reports on the participant screen.

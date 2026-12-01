@@ -56,6 +56,18 @@ export async function POST(req: Request) {
       insightCategories: body.insightCategories || ['General Competency', 'Compliance', 'Risk Assessment'],
       questions: body.questions || [],
       asrNormalizationMap: body.asrNormalizationMap || {},
+      piiConfig: body.piiConfig || {
+        collectEmail: true,
+        collectAge: true,
+        collectCountry: true,
+        collectPhone: true,
+        collectRace: true,
+        collectGender: true,
+        hidePiiFromAiAndReports: true
+      },
+      assignedModelId: body.assignedModelId || '',
+      ollamaModelTag: body.ollamaModelTag || '',
+      ollamaBaseUrl: body.ollamaBaseUrl || '',
       status: body.status || 'active',
       createdAt: body.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()

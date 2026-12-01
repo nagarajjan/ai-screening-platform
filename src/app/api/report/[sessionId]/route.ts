@@ -4,6 +4,20 @@ import { createReportShareToken, isAdminAuthenticated, verifyReportShareToken } 
 import fs from 'fs';
 import path from 'path';
 
+function maskEmailValue(email?: string): string {
+  if (!email || !email.includes('@')) return email ? '***' : '';
+  const [user, domain] = email.split('@');
+  const visible = user.slice(0, 2);
+  return `${visible}${'•'.repeat(Math.max(3, user.length - 2))}@${domain}`;
+}
+
+function maskPhoneValue(phone?: string): string {
+  if (!phone) return '';
+  const digits = phone.replace(/\s+/g, '');
+  if (digits.length <= 4) return '••••';
+  return `${'•'.repeat(digits.length - 4)}${digits.slice(-4)}`;
+}
+
 export async function GET(req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
     const { sessionId } = await params;
@@ -128,16 +142,36 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
       return NextResponse.json({ error: 'Report not found' }, { status: 404 });
     }
 
+    const intake = report?.participantIntake || session?.participantIntake;
+    const hidePii = intake?.hidePiiRequested !== false;
+    const maskedIntake = intake
+      ? {
+          displayName: hidePii ? `Participant #${sessionId}` : (intake.displayName || 'Participant'),
+          email: maskEmailValue(intake.email),
+          age: intake.age,
+          country: intake.country,
+          phone: intake.phone ? maskPhoneValue(intake.phone) : undefined,
+          race: intake.race ? 'Protected (Hidden)' : undefined,
+          gender: intake.gender ? 'Protected (Hidden)' : undefined,
+          hidePiiRequested: intake.hidePiiRequested,
+        }
+      : undefined;
+
     // Convert internal report schema to unified frontend schema
     return NextResponse.json({
       sessionId,
       accessMode,
       ...(shareToken ? { shareToken } : {}),
       adminVerification: report?.adminVerification || { verified: false },
+      modelUsed: report?.modelUsed || campaign?.assignedModelId || undefined,
       modality: session?.modality || 'voice',
-      candidate_name: report?.candidateName || session?.participantName || "Participant",
-      candidate_email: session?.participantEmail || undefined,
+      candidate_name: hidePii
+        ? `Participant #${sessionId}`
+        : (report?.candidateName || session?.participantName || "Participant"),
+      candidate_email: isAdmin && !hidePii ? (session?.participantEmail || undefined) : undefined,
       candidate_role: session?.participantRole || undefined,
+      maskedIntake,
+      rawIntake: isAdmin ? intake : undefined,
       generatedAt: report?.createdAt || session?.completedAt || new Date().toISOString(),
       campaignMeta: {
         title: campaign?.title || (campaignSlug ? campaignSlug.replace(/-/g, ' ').toUpperCase() : "Screening Campaign"),

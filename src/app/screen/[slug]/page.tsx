@@ -82,6 +82,10 @@ function ScreenCampaignContent() {
               scoringRubric: q.scoring_rubric || q.scoringRubric,
             })),
             asr_normalization_map: c.asr_normalization_map || c.asrNormalizationMap || {},
+            pii_config: c.pii_config || c.piiConfig,
+            assigned_model_id: c.assigned_model_id || c.assignedModelId,
+            ollama_model_tag: c.ollama_model_tag || c.ollamaModelTag,
+            ollama_base_url: c.ollama_base_url || c.ollamaBaseUrl,
           };
           setCampaign(mapped);
         }

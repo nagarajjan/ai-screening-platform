@@ -118,9 +118,14 @@ Normalized User Input: ${normalizedText}
 Applied ASR Corrections: ${JSON.stringify(appliedCorrections)}
 `;
 
-    // Try universal configured AI first (OpenAI, Gemini, Llama/Groq, Anthropic, Ollama)
+    // Try campaign-bound or global configured AI (Ollama, OpenAI, Gemini, Groq, Anthropic, FreeModel)
+    const modelOverride = body.assignedModelId || campaign?.assignedModelId || undefined;
+    const ollamaOptions = {
+      ollamaModelTag: body.ollamaModelTag || campaign?.ollamaModelTag || undefined,
+      ollamaBaseUrl: body.ollamaBaseUrl || campaign?.ollamaBaseUrl || undefined,
+    };
     let parsed: any = null;
-    const universalResult = await callConfiguredAI(prompt, systemInstruction);
+    const universalResult = await callConfiguredAI(prompt, systemInstruction, modelOverride, ollamaOptions);
     if (universalResult?.text) {
       try {
         parsed = JSON.parse(universalResult.text);

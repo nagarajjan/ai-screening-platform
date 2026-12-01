@@ -1,214 +1,106 @@
-# 📋 Production Templates & Schemas
+# 📋 Screening Templates & Schemas Reference
 
-This document provides reusable templates, JSON schemas, rubric definitions, and system prompts for expanding the AI Screening & Diagnostic Platform.
+DiagnosticOS includes **5 built-in 1-click Screening Templates** in `/owner` (`src/lib/templates-catalog.ts`) as well as extensible JSON/CSV formats for custom campaigns.
 
 ---
 
-## 1. Campaign Blueprint JSON Template
+## 1. Built-In 1-Click Screening Templates (`src/lib/templates-catalog.ts`)
 
-Use this template to create or import custom screening campaigns in `data/campaigns.json`.
+| Template Name | Domain Category | Ideal AI Model | Key Gatekeepers & Rubrics |
+| :--- | :--- | :--- | :--- |
+| **Candidate & Leadership Interview** | Executive & Leadership Talent Screening | Cloud AI (`claude-haiku-5.5` / `gpt-4o`) | 5+ yr leadership hard-stop; Strategic Vision, Technical ROI, PII/Security Governance, Change Leadership |
+| **Design Thinking & UX Survey** | Product Development / Design Thinking Survey | Cloud AI (`claude-haiku-5.5`) | Role & frequency selectors; Empathize, Root Problem Framing, Ideation, Prototype Validation KPIs |
+| **Customer Discovery & Product Feedback** | Customer Discovery & Product Feedback | Cloud AI (`claude-haiku-5.5`) | Usage tenure & 1–10 NPS score; Realized Value, Friction & Support, Renewal/Expansion Drivers |
+| **Healthcare / Clinical Privacy Screener (Ollama)** | Healthcare / Clinical Intake & ADR Screening | **Local Ollama** (`ollama-llama3`) | Emergency check & 18+ consent hard-stop; Symptom Severity, Temporal Onset, Concomitant Meds |
+| **Enterprise Compliance & Risk Audit** | Financial Compliance & Risk Audit | Cloud AI (`claude-haiku-5.5` / `gpt-4o`) | SOC 2 / ISO 27001 hard-stop; PII Encryption & Residency, Incident SLA, SSO/RBAC Governance |
+
+---
+
+## 2. Campaign Blueprint JSON Schema (With PII & Model Binding)
 
 ```json
 {
-  "id": "enterprise-ai-leader-2026",
-  "slug": "ai-adoption-leader-2026",
-  "title": "VP of Enterprise AI Adoption & Transformation",
-  "domain_category": "Enterprise AI & Digital Transformation",
-  "target_audience": "Senior Executives & Digital Transformation Leaders",
-  "tone_persona": "Executive, Strategic & Inquisitive",
-  "stage_1_gatekeeper": {
-    "required_experience_years": 8,
-    "mandatory_qualifications": [
-      "Led cross-functional AI/ML product deployments",
-      "Managed AI budget exceeding $2M",
-      "Executive stakeholder steering committee leadership"
-    ]
+  "campaign_id": "camp_1796000000",
+  "slug": "custom-screening-2026",
+  "title": "Private AI & Security Screening",
+  "domain_category": "Healthcare / Clinical Intake",
+  "audience_type": "Patients & Trial Participants",
+  "assigned_model_id": "ollama-llama3",
+  "ollama_model_tag": "llama3.2",
+  "ollama_base_url": "http://localhost:11434",
+  "pii_config": {
+    "collectEmail": true,
+    "collectAge": true,
+    "collectCountry": true,
+    "collectPhone": true,
+    "collectRace": true,
+    "collectGender": true,
+    "hidePiiFromAiAndReports": true
   },
-  "insight_criteria": [
+  "agent_persona": {
+    "name": "Dr. Clara",
+    "tone": "Calm, empathetic, and medically precise",
+    "greeting": "Hello. Your personal details are kept strictly confidential."
+  },
+  "stage_1_gatekeeper": [
     {
-      "name": "Strategic Vision & ROI Realization",
-      "weight": 0.35,
-      "description": "Ability to link generative AI initiatives to measurable top-line revenue or operational efficiency."
-    },
-    {
-      "name": "Governance, Ethics & Risk Mitigation",
-      "weight": 0.30,
-      "description": "Robust understanding of AI risk, data security, IP infringement, and compliance frameworks (NIST/EU AI Act)."
-    },
-    {
-      "name": "Change Management & Organizational Culture",
-      "weight": 0.35,
-      "description": "Techniques for overcoming internal employee inertia, reskilling talent, and fostering an experimentation mindset."
+      "id": "gk_consent",
+      "label": "Confirm you are 18+ or completing with guardian supervision:",
+      "type": "boolean",
+      "options": ["Yes", "No"],
+      "hard_stop": true,
+      "disqualify_reason": "Adult or guardian confirmation required."
     }
   ],
-  "questions": [
+  "insight_criteria": [
     {
-      "id": "q1",
-      "stage": 1,
-      "title": "Strategic Prioritization & Business Value",
-      "questionText": "Can you share a specific scenario where you evaluated multiple prospective AI initiatives and selected one for production deployment? How did you quantify expected business value and build stakeholder consensus?",
-      "rubric": {
-        "maxPoints": 10,
-        "criteria": "Articulates clear financial metrics (ROI, CAGR, cost reduction) and stakeholder alignment methods.",
-        "positiveSignals": ["Named quantitative KPIs", "Addressed cross-functional alignment", "Iterative pilot approach"],
-        "redFlags": ["Vague buzzwords without metrics", "Ignored cost of compute/infrastructure", "No stakeholder buy-in strategy"]
-      }
-    },
-    {
-      "id": "q2",
-      "stage": 2,
-      "title": "AI Risk, Governance & Model Safety",
-      "questionText": "What governance frameworks and guardrails have you instituted to mitigate hallucinations, data leakage, and compliance risks across customer-facing or internal enterprise AI models?",
-      "rubric": {
-        "maxPoints": 10,
-        "criteria": "Evaluates defensive architecture, compliance awareness, and human-in-the-loop validation.",
-        "positiveSignals": ["Guardrails framework", "Data residency & privacy awareness", "Continuous red-teaming"],
-        "redFlags": ["Claims models never hallucinate", "Zero audit trail logging", "No human-in-the-loop"]
-      }
-    },
-    {
-      "id": "q3",
-      "stage": 3,
-      "title": "Overcoming Organizational Resistance",
-      "questionText": "Implementing AI often creates fear of job displacement and workflow friction. How have you successfully guided a skeptical business unit through AI tool adoption?",
-      "rubric": {
-        "maxPoints": 10,
-        "criteria": "Demonstrates empathetic change management, comprehensive upskilling, and transparent communication.",
-        "positiveSignals": ["Champions network", "Incentivized enablement programs", "Empathy towards frontline staff"],
-        "redFlags": ["Top-down mandates without training", "Dismissed employee concerns", "No feedback loops"]
-      }
-    },
-    {
-      "id": "q4",
-      "stage": 4,
-      "title": "Long-Term Scalability & Tech Stack Evolution",
-      "questionText": "Looking ahead 24 to 36 months, how do you plan to architect your organization's AI capabilities so they remain flexible as underlying frontier foundation models continuously evolve?",
-      "rubric": {
-        "maxPoints": 10,
-        "criteria": "Displays forward-looking architectural adaptability, abstraction layers, and model vendor diversification.",
-        "positiveSignals": ["Model-agnostic orchestration layers", "Evaluation harnesses", "Modular microservices"],
-        "redFlags": ["Hard vendor lock-in", "No long-term architectural foresight", "Single point of failure"]
+      "id": "q1_symptoms",
+      "insight_category": "Symptom Profile",
+      "question": "Please describe any symptoms you have noticed and their severity.",
+      "validation_rule": "Must describe symptom nature and severity level.",
+      "isMandatory": true,
+      "maxPoints": 25,
+      "positive_signals": ["Specific severity level", "Clear timeline"],
+      "negative_signals": ["Escalating acute red-flag symptoms"],
+      "scoringRubric": {
+        "fullCreditCriteria": "Details nature, location, and severity clearly.",
+        "partialCreditCriteria": "Mentions symptom without severity.",
+        "zeroCreditCriteria": "Non-responsive."
       }
     }
   ],
   "asr_normalization_pairs": [
-    { "spoken": "hipaa", "written": "HIPAA" },
-    { "spoken": "rag", "written": "RAG (Retrieval-Augmented Generation)" },
-    { "spoken": "llm", "written": "LLM" },
-    { "spoken": "roi", "written": "ROI" },
-    { "spoken": "kpi", "written": "KPI" }
+    { "spoken_term": "pii", "canonical_term": "PII" },
+    { "spoken_term": "oh tea see", "canonical_term": "OTC" }
   ]
 }
 ```
 
 ---
 
-## 2. ASR Acronym Normalization Template
+## 3. Participant Roster CSV Template (`public/templates/participants_template.csv`)
 
-Add this list to your campaign blueprint to guarantee domain terminology is cleanly transcribed during voice interviews:
+Upload this CSV in **Step 7** of `/owner` to generate personalized invite links:
+
+```csv
+name,email,role
+Alice Smith,alice@acme.com,VP Engineering
+Bob Chen,bob@globex.io,Enterprise Architect
+```
+
+---
+
+## 4. Common Domain ASR Normalization Pairs
 
 ```json
 [
-  { "spoken": "hipaa", "written": "HIPAA" },
-  { "spoken": "fda", "written": "FDA" },
-  { "spoken": "adr", "written": "Adverse Drug Reaction (ADR)" },
-  { "spoken": "ehr", "written": "EHR" },
-  { "spoken": "emr", "written": "EMR" },
-  { "spoken": "kubernetes", "written": "Kubernetes" },
-  { "spoken": "k8s", "written": "K8s" },
-  { "spoken": "devops", "written": "DevOps" },
-  { "spoken": "ci cd", "written": "CI/CD" },
-  { "spoken": "api", "written": "API" },
-  { "spoken": "saas", "written": "SaaS" },
-  { "spoken": "soc two", "written": "SOC 2" }
+  { "spoken_term": "pii", "canonical_term": "PII" },
+  { "spoken_term": "hipaa", "canonical_term": "HIPAA" },
+  { "spoken_term": "sock two", "canonical_term": "SOC 2" },
+  { "spoken_term": "jee dee pee are", "canonical_term": "GDPR" },
+  { "spoken_term": "cube nettes", "canonical_term": "Kubernetes" },
+  { "spoken_term": "are oh eye", "canonical_term": "ROI" },
+  { "spoken_term": "you ex", "canonical_term": "UX" },
+  { "spoken_term": "en pee es", "canonical_term": "NPS" }
 ]
-```
-
----
-
-## 3. Executive Diagnostic Dossier Schema
-
-Generated by `/api/report/generate` and stored in `data/reports.json`:
-
-```typescript
-interface ExecutiveReport {
-  sessionId: string;
-  interviewId: string; // e.g. "INTV-6B18DE"
-  campaignId: string;
-  campaignTitle: string;
-  candidateName: string;
-  completedAt: string;
-  modality: "voice" | "text";
-  overallScore: number; // 0 to 100
-  recommendationLevel: "STRONG_HIRE" | "HIRE" | "BORDERLINE" | "NO_HIRE";
-  executiveSummary: string;
-  categoryScores: {
-    category: string;
-    score: number; // 0 to 100
-    weight: number;
-    summary: string;
-  }[];
-  strengths: string[];
-  redFlags: string[];
-  questionScorecards: {
-    questionId: string;
-    questionText: string;
-    candidateAnswer: string;
-    pointsAwarded: number; // 0 to 10
-    maxPoints: number;
-    scoringExplanation: string;
-    positiveSignalsDetected: string[];
-    riskSignalsDetected: string[];
-  }[];
-}
-```
-
----
-
-## 4. Universal AI Engine Prompts
-
-### 4.1 Turn Evaluation Prompt (Extract)
-```text
-You are an expert, impartial executive interview evaluator for the domain: {domain_category}.
-The candidate was asked:
-"{questionText}"
-
-Evaluation Rubric:
-{rubric_criteria}
-
-Positive Signals: {positiveSignals}
-Red Flags: {redFlags}
-
-Candidate Verbatim Answer:
-"{candidateAnswer}"
-
-Analyze the answer rigorously. Return valid JSON only:
-{
-  "pointsAwarded": <number between 0 and 10>,
-  "scoringExplanation": "<concise analytical justification>",
-  "positiveSignalsDetected": ["<bullet 1>", "<bullet 2>"],
-  "riskSignalsDetected": ["<bullet 1>"]
-}
-```
-
-### 4.2 Report Synthesis Prompt (Extract)
-```text
-You are an executive talent assessor and diagnostic auditor.
-Generate an exhaustive management dossier based on the completed interview:
-Campaign: {campaignTitle} ({domain_category})
-Candidate: {candidateName}
-Total Questions Evaluated: {numQuestions}
-
-Transcript and Turn Scorecards:
-{turnsJson}
-
-Synthesize a thorough diagnostic report in JSON:
-{
-  "overallScore": <0-100 weighted score>,
-  "recommendationLevel": "<STRONG_HIRE|HIRE|BORDERLINE|NO_HIRE>",
-  "executiveSummary": "<2-3 paragraphs synthesizing executive strengths, leadership style, and strategic gaps>",
-  "categoryScores": [ ... ],
-  "strengths": [ ... ],
-  "redFlags": [ ... ]
-}
 ```

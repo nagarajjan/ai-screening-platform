@@ -68,6 +68,18 @@ export interface CampaignBlueprint {
   insight_criteria: InsightQuestion[];
   asr_normalization_map?: Record<string, string>;
   total_max_points?: number;
+  pii_config?: {
+    collectEmail?: boolean;
+    collectAge?: boolean;
+    collectCountry?: boolean;
+    collectPhone?: boolean;
+    collectRace?: boolean;
+    collectGender?: boolean;
+    hidePiiFromAiAndReports?: boolean;
+  };
+  assigned_model_id?: string;
+  ollama_model_tag?: string;
+  ollama_base_url?: string;
 }
 
 interface DigestedNote {
@@ -113,6 +125,27 @@ export default function ScreeningRunner({
   const [gatekeeperData, setGatekeeperData] = useState<Record<string, any>>({});
   const [disqualifyReason, setDisqualifyReason] = useState<string>("");
   const [tosAccepted, setTosAccepted] = useState(false);
+
+  // Participant PII Intake & Anonymization State (Top of Survey / Questionnaire)
+  const piiSettings = campaign.pii_config || {
+    collectEmail: true,
+    collectAge: true,
+    collectCountry: true,
+    collectPhone: true,
+    collectRace: true,
+    collectGender: true,
+    hidePiiFromAiAndReports: true,
+  };
+  const [intakeName, setIntakeName] = useState(participantName);
+  const [intakeEmail, setIntakeEmail] = useState(participantEmail);
+  const [intakeAge, setIntakeAge] = useState("");
+  const [intakeCountry, setIntakeCountry] = useState("");
+  const [intakePhone, setIntakePhone] = useState("");
+  const [intakeRace, setIntakeRace] = useState("");
+  const [intakeGender, setIntakeGender] = useState("");
+  const [hidePiiRequested, setHidePiiRequested] = useState(
+    piiSettings.hidePiiFromAiAndReports !== false
+  );
   const [candidatePreferredModality, setCandidatePreferredModality] = useState<"VOICE" | "TEXT">(
     modeParam === "VOICE" ? "VOICE" : modeParam === "TEXT" ? "TEXT" : (campaign.default_modality || "TEXT")
   );
@@ -578,7 +611,7 @@ export default function ScreeningRunner({
       positive_signals: [],
       negative_signals: []
     };
-    const greetingPrefix = participantName ? `Welcome ${participantName}! ` : "";
+    const greetingPrefix = !hidePiiRequested && intakeName ? `Welcome ${intakeName}! ` : "Welcome! ";
     const intro = `${greetingPrefix}${campaign.agent_persona.greeting}\n\nLet's begin with **${firstQuestion.insight_category}**: ${firstQuestion.question}`;
     setMessages([{ role: "agent", text: intro }]);
     if (selectedMode === "VOICE") {
@@ -697,6 +730,9 @@ export default function ScreeningRunner({
           question: activeQuestion,
           userInput: turnComments ? `${userMessage} (Additional Comments: ${turnComments})` : userMessage,
           asrNormalizationMap: campaign.asr_normalization_map,
+          assignedModelId: campaign.assigned_model_id,
+          ollamaModelTag: campaign.ollama_model_tag,
+          ollamaBaseUrl: campaign.ollama_base_url,
           priorHistory: updatedHistory,
         }),
       });
@@ -786,9 +822,19 @@ export default function ScreeningRunner({
           sessionId,
           campaign,
           modality: currentModality,
-          candidateName: participantName || undefined,
-          candidateEmail: participantEmail || undefined,
+          candidateName: intakeName || participantName || undefined,
+          candidateEmail: intakeEmail || participantEmail || undefined,
           candidateRole: participantRole || undefined,
+          participantIntake: {
+            displayName: intakeName || participantName || "",
+            email: intakeEmail || participantEmail || "",
+            age: intakeAge,
+            country: intakeCountry,
+            phone: intakePhone || undefined,
+            race: intakeRace || undefined,
+            gender: intakeGender || undefined,
+            hidePiiRequested,
+          },
           gatekeeperResponses: gatekeeperData,
           gatekeeperPassed: true,
           digestedTurns: finalNotes.map((n, idx) => ({
@@ -925,6 +971,166 @@ export default function ScreeningRunner({
           </div>
           <h1 className="text-2xl font-bold text-white">{campaign.title}</h1>
           <p className="text-xs text-slate-300 leading-relaxed">{campaign.objective}</p>
+        </div>
+
+        {/* TOP PARTICIPANT INTAKE & PII PRIVACY SHIELD */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/85 border border-indigo-500/30 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <span>Participant Information & PII Privacy</span>
+            </div>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
+              PII Protected
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-300 block">
+                Full Name or Alias <span className="text-slate-500 font-normal">(Optional if anonymous)</span>
+              </label>
+              <input
+                type="text"
+                value={intakeName}
+                onChange={(e) => setIntakeName(e.target.value)}
+                placeholder="e.g., Alex Morgan or Participant Alias"
+                className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            {piiSettings.collectEmail !== false && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 block">
+                  Email Address <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={intakeEmail}
+                  onChange={(e) => setIntakeEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+
+            {piiSettings.collectAge !== false && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 block">
+                  Age <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={13}
+                  max={120}
+                  value={intakeAge}
+                  onChange={(e) => setIntakeAge(e.target.value)}
+                  placeholder="Enter your age"
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+
+            {piiSettings.collectCountry !== false && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 block">
+                  Country <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  list="country-suggestions"
+                  value={intakeCountry}
+                  onChange={(e) => setIntakeCountry(e.target.value)}
+                  placeholder="Select or type country..."
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                />
+                <datalist id="country-suggestions">
+                  <option value="United States" />
+                  <option value="Singapore" />
+                  <option value="United Kingdom" />
+                  <option value="Canada" />
+                  <option value="India" />
+                  <option value="Australia" />
+                  <option value="Germany" />
+                  <option value="Japan" />
+                  <option value="United Arab Emirates" />
+                  <option value="Malaysia" />
+                </datalist>
+              </div>
+            )}
+
+            {piiSettings.collectPhone !== false && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 block">
+                  Phone Number <span className="text-slate-500 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="tel"
+                  value={intakePhone}
+                  onChange={(e) => setIntakePhone(e.target.value)}
+                  placeholder="+1 (555) 000-0000"
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+
+            {piiSettings.collectRace !== false && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 block">
+                  Race / Ethnicity <span className="text-slate-500 font-normal">(Optional)</span>
+                </label>
+                <select
+                  value={intakeRace}
+                  onChange={(e) => setIntakeRace(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="">Prefer not to say</option>
+                  <option value="Asian">Asian</option>
+                  <option value="Black or African Descent">Black or African Descent</option>
+                  <option value="Hispanic or Latino">Hispanic or Latino</option>
+                  <option value="White or Caucasian">White or Caucasian</option>
+                  <option value="Middle Eastern or North African">Middle Eastern or North African</option>
+                  <option value="Native / Indigenous">Native / Indigenous</option>
+                  <option value="Mixed / Multiracial">Mixed / Multiracial</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            )}
+
+            {piiSettings.collectGender && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 block">
+                  Gender <span className="text-slate-500 font-normal">(Optional)</span>
+                </label>
+                <select
+                  value={intakeGender}
+                  onChange={(e) => setIntakeGender(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="">Prefer not to say</option>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                  <option value="Non-binary">Non-binary</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hidePiiRequested}
+              onChange={(e) => setHidePiiRequested(e.target.checked)}
+              className="mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500"
+            />
+            <span className="text-[11px] text-emerald-200 leading-relaxed">
+              <strong>Hide My PII (Privacy Masking Active):</strong> Mask my Name, Email, Phone Number, and Race from external AI prompts and shared stakeholder reports. Only an authorized Administrator can verify identity records.
+            </span>
+          </label>
         </div>
 
         <div className="space-y-4 pt-2">
