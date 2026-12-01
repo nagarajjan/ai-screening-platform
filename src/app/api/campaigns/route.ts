@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getAllCampaigns, saveCampaign } from '@/lib/db';
+import { getAllCampaigns, saveCampaign, getStorageStatus } from '@/lib/db';
 import { Campaign } from '@/types';
 
 export async function GET() {
   try {
-    const campaigns = getAllCampaigns();
-    return NextResponse.json({ success: true, campaigns });
+    const campaigns = await getAllCampaigns();
+    const storage = getStorageStatus();
+    return NextResponse.json({ success: true, campaigns, storage });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -51,8 +52,9 @@ export async function POST(req: Request) {
       updatedAt: new Date().toISOString()
     };
 
-    const saved = saveCampaign(campaign);
-    return NextResponse.json({ success: true, campaign: saved });
+    const saved = await saveCampaign(campaign);
+    const storage = getStorageStatus();
+    return NextResponse.json({ success: true, campaign: saved, storage });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

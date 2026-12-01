@@ -4,6 +4,8 @@ import { Campaign, Session, TranscriptTurn, ScreeningReport } from '@/types';
 import { SEED_CAMPAIGNS } from './seed-data';
 import { SAMPLE_SESSIONS, SAMPLE_TURNS, SAMPLE_REPORTS } from './seed-samples';
 
+export type StorageMode = 'cloud_kv' | 'local_disk' | 'ephemeral_tmp';
+
 interface DatabaseSchema {
   campaigns: Campaign[];
   sessions: Session[];
@@ -13,7 +15,104 @@ interface DatabaseSchema {
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const SEEDS_DIR = path.join(DATA_DIR, 'seeds');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
+const BUNDLED_DB_FILE = path.join(DATA_DIR, 'db.json');
+const TMP_DATA_DIR = '/tmp/ai-screening-data';
+const TMP_DB_FILE = path.join(TMP_DATA_DIR, 'db.json');
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __aiScreeningMemDb: DatabaseSchema | undefined;
+}
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) {
+    return { url: url.replace(/\/$/, ''), token };
+  }
+  return null;
+}
+
+function isProjectDirWritable(): boolean {
+  if (process.env.VERCEL === '1') return false;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.accessSync(DATA_DIR, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getStorageStatus(): { mode: StorageMode; persistedToCloud: boolean; label: string } {
+  if (getKvConfig()) {
+    return { mode: 'cloud_kv', persistedToCloud: true, label: 'Upstash / Vercel KV Persistent Store' };
+  }
+  if (isProjectDirWritable()) {
+    return { mode: 'local_disk', persistedToCloud: true, label: 'Local / VPS Persistent JSON Store' };
+  }
+  return {
+    mode: 'ephemeral_tmp',
+    persistedToCloud: false,
+    label: 'Serverless Ephemeral Store (Add Upstash Redis / Vercel KV for cross-device sync)',
+  };
+}
+
+async function kvCommand<T = any>(args: (string | number)[]): Promise<T | null> {
+  const kv = getKvConfig();
+  if (!kv) return null;
+  try {
+    const res = await fetch(kv.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(args),
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      console.warn('KV REST command failed:', res.status, await res.text());
+      return null;
+    }
+    const data = await res.json();
+    return data.result ?? null;
+  } catch (err) {
+    console.warn('KV REST network error:', err);
+    return null;
+  }
+}
+
+function kvHashToList<T>(rawResult: any): T[] {
+  if (!rawResult) return [];
+  if (Array.isArray(rawResult)) {
+    const items: T[] = [];
+    for (let i = 1; i < rawResult.length; i += 2) {
+      try {
+        items.push(JSON.parse(rawResult[i]));
+      } catch {
+        // skip invalid entry
+      }
+    }
+    return items;
+  }
+  if (typeof rawResult === 'object') {
+    const items: T[] = [];
+    for (const val of Object.values(rawResult)) {
+      if (typeof val === 'string') {
+        try {
+          items.push(JSON.parse(val));
+        } catch {
+          // skip
+        }
+      }
+    }
+    return items;
+  }
+  return [];
+}
 
 function loadFileSeeds(): { campaigns: Campaign[]; sessions: Session[]; reports: ScreeningReport[] } {
   const loadedCampaigns: Campaign[] = [];
@@ -81,7 +180,6 @@ function loadFileSeeds(): { campaigns: Campaign[]; sessions: Session[]; reports:
           };
           loadedCampaigns.push(mappedCampaign);
 
-          // If sample completed report exists
           if (json.sample_completed_report) {
             const rep = json.sample_completed_report;
             const repSessionId = rep.session_id || 'sample-leader-001';
@@ -118,12 +216,7 @@ function loadFileSeeds(): { campaigns: Campaign[]; sessions: Session[]; reports:
               ],
               positiveIndicators: (rep.positive_indicators || []).map((p: any) => {
                 if (typeof p === 'string') {
-                  return {
-                    category: 'Core Competency',
-                    indicator: p,
-                    evidence: p,
-                    confidence: 94
-                  };
+                  return { category: 'Core Competency', indicator: p, evidence: p, confidence: 94 };
                 }
                 return {
                   category: p.category || 'Core Competency',
@@ -134,12 +227,7 @@ function loadFileSeeds(): { campaigns: Campaign[]; sessions: Session[]; reports:
               }),
               negativeIndicators: (rep.negative_indicators_and_gaps || []).map((n: any) => {
                 if (typeof n === 'string') {
-                  return {
-                    category: 'Human Verification',
-                    indicator: n,
-                    evidence: n,
-                    riskLevel: 'LOW' as const
-                  };
+                  return { category: 'Human Verification', indicator: n, evidence: n, riskLevel: 'LOW' as const };
                 }
                 return {
                   category: 'Human Verification',
@@ -196,11 +284,7 @@ function loadFileSeeds(): { campaigns: Campaign[]; sessions: Session[]; reports:
   return { campaigns: loadedCampaigns, sessions: loadedSessions, reports: loadedReports };
 }
 
-function ensureDatabase(): DatabaseSchema {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-
+function getSeedDatabase(): DatabaseSchema {
   const { campaigns: fileCampaigns, sessions: fileSessions, reports: fileReports } = loadFileSeeds();
 
   const allSeedCampaigns = [...SEED_CAMPAIGNS];
@@ -224,191 +308,328 @@ function ensureDatabase(): DatabaseSchema {
     }
   });
 
-  if (!fs.existsSync(DB_FILE)) {
-    const initialData: DatabaseSchema = {
-      campaigns: allSeedCampaigns,
-      sessions: allSeedSessions,
-      transcriptTurns: SAMPLE_TURNS,
-      reports: allSeedReports
-    };
-    fs.writeFileSync(DB_FILE, JSON.stringify(initialData, null, 2), 'utf-8');
-    return initialData;
+  return {
+    campaigns: allSeedCampaigns,
+    sessions: allSeedSessions,
+    transcriptTurns: [...SAMPLE_TURNS],
+    reports: allSeedReports,
+  };
+}
+
+function mergeWithSeeds(parsed: DatabaseSchema, seeds: DatabaseSchema): { data: DatabaseSchema; changed: boolean } {
+  let changed = false;
+
+  seeds.campaigns.forEach(c => {
+    if (!parsed.campaigns.some(pc => pc.slug.toLowerCase() === c.slug.toLowerCase())) {
+      parsed.campaigns.push(c);
+      changed = true;
+    }
+  });
+
+  seeds.sessions.forEach(s => {
+    if (!parsed.sessions.some(ps => ps.id === s.id)) {
+      parsed.sessions.push(s);
+      changed = true;
+    }
+  });
+
+  seeds.reports.forEach(r => {
+    if (!parsed.reports.some(pr => pr.sessionId === r.sessionId)) {
+      parsed.reports.push(r);
+      changed = true;
+    }
+  });
+
+  parsed.reports.forEach(r => {
+    if (!parsed.sessions.some(s => s.id === r.sessionId)) {
+      parsed.sessions.unshift({
+        id: r.sessionId,
+        campaignSlug: r.campaignSlug || 'ai-adoption-leader-2026',
+        participantName: r.candidateName || 'Candidate',
+        participantEmail: '',
+        modality: 'voice',
+        status: r.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED',
+        stage1Answers: {},
+        currentQuestionIndex: 0,
+        createdAt: r.createdAt || new Date().toISOString(),
+        completedAt: r.createdAt || new Date().toISOString()
+      });
+      changed = true;
+    }
+  });
+
+  return { data: parsed, changed };
+}
+
+function getActiveDbPath(): string {
+  return isProjectDirWritable() ? BUNDLED_DB_FILE : TMP_DB_FILE;
+}
+
+function ensureLocalDatabase(): DatabaseSchema {
+  if (globalThis.__aiScreeningMemDb) {
+    return globalThis.__aiScreeningMemDb;
   }
+
+  const seeds = getSeedDatabase();
+  const activeFile = getActiveDbPath();
+
+  // Prefer active runtime file (/tmp on Vercel or data/db.json locally), then bundled data/db.json
+  const readCandidates = activeFile === BUNDLED_DB_FILE
+    ? [BUNDLED_DB_FILE]
+    : [TMP_DB_FILE, BUNDLED_DB_FILE];
+
+  for (const filePath of readCandidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf-8');
+        const parsed = JSON.parse(raw) as DatabaseSchema;
+        const { data, changed } = mergeWithSeeds(parsed, seeds);
+        globalThis.__aiScreeningMemDb = data;
+        if (changed) {
+          saveLocalDatabase(data);
+        }
+        return data;
+      }
+    } catch (err) {
+      console.warn(`Error reading db at ${filePath}:`, err);
+    }
+  }
+
+  globalThis.__aiScreeningMemDb = seeds;
+  saveLocalDatabase(seeds);
+  return seeds;
+}
+
+function saveLocalDatabase(data: DatabaseSchema): void {
+  globalThis.__aiScreeningMemDb = data;
+  const writable = isProjectDirWritable();
+  const targetDir = writable ? DATA_DIR : TMP_DATA_DIR;
+  const targetFile = writable ? BUNDLED_DB_FILE : TMP_DB_FILE;
 
   try {
-    const raw = fs.readFileSync(DB_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as DatabaseSchema;
-    
-    let needsUpdate = false;
-    // Merge any new file seeds
-    allSeedCampaigns.forEach(c => {
-      if (!parsed.campaigns.some(pc => pc.slug.toLowerCase() === c.slug.toLowerCase())) {
-        parsed.campaigns.push(c);
-        needsUpdate = true;
-      }
-    });
-
-    allSeedSessions.forEach(s => {
-      if (!parsed.sessions.some(ps => ps.id === s.id)) {
-        parsed.sessions.push(s);
-        needsUpdate = true;
-      }
-    });
-
-    allSeedReports.forEach(r => {
-      if (!parsed.reports.some(pr => pr.sessionId === r.sessionId)) {
-        parsed.reports.push(r);
-        needsUpdate = true;
-      }
-    });
-
-    // Auto-sync: Ensure every report in reports has a matching session
-    parsed.reports.forEach(r => {
-      if (!parsed.sessions.some(s => s.id === r.sessionId)) {
-        parsed.sessions.unshift({
-          id: r.sessionId,
-          campaignSlug: r.campaignSlug || 'ai-adoption-leader-2026',
-          participantName: r.candidateName || 'Candidate',
-          participantEmail: '',
-          modality: 'voice',
-          status: r.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED',
-          stage1Answers: {},
-          currentQuestionIndex: 0,
-          createdAt: r.createdAt || new Date().toISOString(),
-          completedAt: r.createdAt || new Date().toISOString()
-        });
-        needsUpdate = true;
-      }
-    });
-
-    if (needsUpdate) {
-      saveDatabase(parsed);
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
     }
-    return parsed;
+    const tempPath = `${targetFile}.tmp`;
+    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf-8');
+    fs.renameSync(tempPath, targetFile);
   } catch (err) {
-    console.error('Error reading db.json, reinitializing with seeds', err);
-    const fallback: DatabaseSchema = {
-      campaigns: allSeedCampaigns,
-      sessions: allSeedSessions,
-      transcriptTurns: SAMPLE_TURNS,
-      reports: allSeedReports
-    };
-    saveDatabase(fallback);
-    return fallback;
+    console.warn(`Non-fatal warning saving db to ${targetFile}:`, err);
   }
 }
 
-function saveDatabase(data: DatabaseSchema): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  const tempPath = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf-8');
-  fs.renameSync(tempPath, DB_FILE);
-}
-
+// ==========================================
 // Campaign Operations
-export function getAllCampaigns(): Campaign[] {
-  const db = ensureDatabase();
-  return db.campaigns;
-}
-
-export function getCampaignBySlug(slug: string): Campaign | null {
-  const db = ensureDatabase();
-  return db.campaigns.find(c => c.slug.toLowerCase() === slug.toLowerCase()) || null;
-}
-
-export function saveCampaign(campaign: Campaign): Campaign {
-  const db = ensureDatabase();
-  const existingIdx = db.campaigns.findIndex(c => c.slug.toLowerCase() === campaign.slug.toLowerCase() || c.id === campaign.id);
-  
-  if (existingIdx >= 0) {
-    db.campaigns[existingIdx] = {
-      ...campaign,
-      updatedAt: new Date().toISOString()
-    };
-  } else {
-    db.campaigns.unshift({
-      ...campaign,
-      createdAt: campaign.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    });
+// ==========================================
+export async function getAllCampaigns(): Promise<Campaign[]> {
+  const localDb = ensureLocalDatabase();
+  if (getKvConfig()) {
+    const raw = await kvCommand(['HGETALL', 'ai_screening:campaigns']);
+    const kvItems = kvHashToList<Campaign>(raw);
+    const merged = [...kvItems];
+    for (const c of localDb.campaigns) {
+      if (!merged.some(m => m.slug.toLowerCase() === c.slug.toLowerCase())) {
+        merged.push(c);
+      }
+    }
+    return merged;
   }
-  
-  saveDatabase(db);
-  return campaign;
+  return localDb.campaigns;
 }
 
-export function deleteCampaign(slug: string): boolean {
-  const db = ensureDatabase();
+export async function getCampaignBySlug(slug: string): Promise<Campaign | null> {
+  if (getKvConfig()) {
+    const raw = await kvCommand<string | null>(['HGET', 'ai_screening:campaigns', slug.toLowerCase()]);
+    if (raw) {
+      try {
+        return JSON.parse(raw) as Campaign;
+      } catch {
+        // fallback
+      }
+    }
+  }
+  const localDb = ensureLocalDatabase();
+  return localDb.campaigns.find(c => c.slug.toLowerCase() === slug.toLowerCase()) || null;
+}
+
+export async function saveCampaign(campaign: Campaign): Promise<Campaign> {
+  const stamped: Campaign = {
+    ...campaign,
+    createdAt: campaign.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (getKvConfig()) {
+    await kvCommand(['HSET', 'ai_screening:campaigns', stamped.slug.toLowerCase(), JSON.stringify(stamped)]);
+  }
+
+  const db = ensureLocalDatabase();
+  const existingIdx = db.campaigns.findIndex(
+    c => c.slug.toLowerCase() === stamped.slug.toLowerCase() || c.id === stamped.id
+  );
+  if (existingIdx >= 0) {
+    db.campaigns[existingIdx] = stamped;
+  } else {
+    db.campaigns.unshift(stamped);
+  }
+  saveLocalDatabase(db);
+  return stamped;
+}
+
+export async function deleteCampaign(slug: string): Promise<boolean> {
+  let deleted = false;
+  if (getKvConfig()) {
+    const count = await kvCommand<number>(['HDEL', 'ai_screening:campaigns', slug.toLowerCase()]);
+    if (count && count > 0) deleted = true;
+  }
+  const db = ensureLocalDatabase();
   const initialLength = db.campaigns.length;
   db.campaigns = db.campaigns.filter(c => c.slug.toLowerCase() !== slug.toLowerCase());
   if (db.campaigns.length !== initialLength) {
-    saveDatabase(db);
-    return true;
+    saveLocalDatabase(db);
+    deleted = true;
   }
-  return false;
+  return deleted;
 }
 
+// ==========================================
 // Session Operations
-export function getAllSessions(campaignSlug?: string): Session[] {
-  const db = ensureDatabase();
-  let list = db.sessions;
+// ==========================================
+export async function getAllSessions(campaignSlug?: string): Promise<Session[]> {
+  const localDb = ensureLocalDatabase();
+  let list = [...localDb.sessions];
+
+  if (getKvConfig()) {
+    const raw = await kvCommand(['HGETALL', 'ai_screening:sessions']);
+    const kvSessions = kvHashToList<Session>(raw);
+    for (const ks of kvSessions) {
+      const idx = list.findIndex(s => s.id === ks.id);
+      if (idx >= 0) list[idx] = ks;
+      else list.unshift(ks);
+    }
+  }
+
   if (campaignSlug) {
     list = list.filter(s => s.campaignSlug.toLowerCase() === campaignSlug.toLowerCase());
   }
-  return [...list].sort((a, b) => {
+  return list.sort((a, b) => {
     const timeA = new Date(a.completedAt || a.createdAt).getTime();
     const timeB = new Date(b.completedAt || b.createdAt).getTime();
     return timeB - timeA;
   });
 }
 
-export function getSessionById(id: string): Session | null {
-  const db = ensureDatabase();
+export async function getSessionById(id: string): Promise<Session | null> {
+  if (getKvConfig()) {
+    const raw = await kvCommand<string | null>(['HGET', 'ai_screening:sessions', id]);
+    if (raw) {
+      try {
+        return JSON.parse(raw) as Session;
+      } catch {
+        // fallback
+      }
+    }
+  }
+  const db = ensureLocalDatabase();
   return db.sessions.find(s => s.id === id) || null;
 }
 
-export function saveSession(session: Session): Session {
-  const db = ensureDatabase();
+export async function saveSession(session: Session): Promise<Session> {
+  if (getKvConfig()) {
+    await kvCommand(['HSET', 'ai_screening:sessions', session.id, JSON.stringify(session)]);
+  }
+  const db = ensureLocalDatabase();
   const existingIdx = db.sessions.findIndex(s => s.id === session.id);
   if (existingIdx >= 0) {
     db.sessions[existingIdx] = session;
   } else {
     db.sessions.unshift(session);
   }
-  saveDatabase(db);
+  saveLocalDatabase(db);
   return session;
 }
 
+// ==========================================
 // Transcript Operations
-export function getTranscriptTurns(sessionId: string): TranscriptTurn[] {
-  const db = ensureDatabase();
-  return db.transcriptTurns
-    .filter(t => t.sessionId === sessionId)
-    .sort((a, b) => (a.questionIndex - b.questionIndex || a.timestamp.localeCompare(b.timestamp)));
+// ==========================================
+export async function getTranscriptTurns(sessionId: string): Promise<TranscriptTurn[]> {
+  const localDb = ensureLocalDatabase();
+  const turns = localDb.transcriptTurns.filter(t => t.sessionId === sessionId);
+
+  if (getKvConfig()) {
+    const raw = await kvCommand<string | null>(['HGET', 'ai_screening:turns', sessionId]);
+    if (raw) {
+      try {
+        const kvTurns = JSON.parse(raw) as TranscriptTurn[];
+        if (Array.isArray(kvTurns) && kvTurns.length > 0) {
+          return kvTurns.sort((a, b) => a.questionIndex - b.questionIndex || a.timestamp.localeCompare(b.timestamp));
+        }
+      } catch {
+        // fallback
+      }
+    }
+  }
+
+  return turns.sort((a, b) => a.questionIndex - b.questionIndex || a.timestamp.localeCompare(b.timestamp));
 }
 
-export function saveTranscriptTurn(turn: TranscriptTurn): TranscriptTurn {
-  const db = ensureDatabase();
+export async function saveTranscriptTurn(turn: TranscriptTurn): Promise<TranscriptTurn> {
+  const db = ensureLocalDatabase();
   db.transcriptTurns.push(turn);
-  saveDatabase(db);
+  saveLocalDatabase(db);
+
+  if (getKvConfig()) {
+    const existing = await getTranscriptTurns(turn.sessionId);
+    const merged = existing.some(t => t.id === turn.id) ? existing : [...existing, turn];
+    await kvCommand(['HSET', 'ai_screening:turns', turn.sessionId, JSON.stringify(merged)]);
+  }
   return turn;
 }
 
+// ==========================================
 // Report Operations
-export function getAllReports(): ScreeningReport[] {
-  const db = ensureDatabase();
-  return db.reports;
+// ==========================================
+export async function getAllReports(): Promise<ScreeningReport[]> {
+  const localDb = ensureLocalDatabase();
+  const list = [...localDb.reports];
+
+  if (getKvConfig()) {
+    const raw = await kvCommand(['HGETALL', 'ai_screening:reports']);
+    const kvReports = kvHashToList<ScreeningReport>(raw);
+    for (const kr of kvReports) {
+      const idx = list.findIndex(r => r.sessionId === kr.sessionId);
+      if (idx >= 0) list[idx] = kr;
+      else list.unshift(kr);
+    }
+  }
+
+  return list;
 }
 
-export function getReportBySessionId(sessionId: string): ScreeningReport | null {
-  const db = ensureDatabase();
+export async function getReportBySessionId(sessionId: string): Promise<ScreeningReport | null> {
+  if (getKvConfig()) {
+    const raw = await kvCommand<string | null>(['HGET', 'ai_screening:reports', sessionId]);
+    if (raw) {
+      try {
+        return JSON.parse(raw) as ScreeningReport;
+      } catch {
+        // fallback
+      }
+    }
+  }
+  const db = ensureLocalDatabase();
   return db.reports.find(r => r.sessionId === sessionId) || null;
 }
 
-export function saveScreeningReport(report: ScreeningReport): ScreeningReport {
-  const db = ensureDatabase();
+export async function saveScreeningReport(
+  report: ScreeningReport,
+  sessionMeta?: Partial<Session>
+): Promise<ScreeningReport> {
+  if (getKvConfig()) {
+    await kvCommand(['HSET', 'ai_screening:reports', report.sessionId, JSON.stringify(report)]);
+  }
+
+  const db = ensureLocalDatabase();
   const existingIdx = db.reports.findIndex(r => r.sessionId === report.sessionId || r.id === report.id);
   if (existingIdx >= 0) {
     db.reports[existingIdx] = report;
@@ -418,24 +639,37 @@ export function saveScreeningReport(report: ScreeningReport): ScreeningReport {
 
   // Ensure matching session exists and is marked completed
   const sessIdx = db.sessions.findIndex(s => s.id === report.sessionId);
+  const completedSession: Session = sessIdx >= 0
+    ? {
+        ...db.sessions[sessIdx],
+        ...sessionMeta,
+        status: report.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED',
+        completedAt: report.createdAt || new Date().toISOString(),
+      }
+    : {
+        id: report.sessionId,
+        campaignSlug: report.campaignSlug || sessionMeta?.campaignSlug || 'ai-adoption-leader-2026',
+        participantName: report.candidateName || sessionMeta?.participantName || 'Candidate',
+        participantEmail: sessionMeta?.participantEmail || '',
+        participantRole: sessionMeta?.participantRole || '',
+        modality: sessionMeta?.modality || 'voice',
+        status: report.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED',
+        stage1Answers: sessionMeta?.stage1Answers || {},
+        currentQuestionIndex: sessionMeta?.currentQuestionIndex || 0,
+        createdAt: report.createdAt || new Date().toISOString(),
+        completedAt: report.createdAt || new Date().toISOString(),
+      };
+
   if (sessIdx < 0) {
-    db.sessions.unshift({
-      id: report.sessionId,
-      campaignSlug: report.campaignSlug || 'ai-adoption-leader-2026',
-      participantName: report.candidateName || 'Candidate',
-      participantEmail: '',
-      modality: 'voice',
-      status: report.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED',
-      stage1Answers: {},
-      currentQuestionIndex: 0,
-      createdAt: report.createdAt || new Date().toISOString(),
-      completedAt: report.createdAt || new Date().toISOString()
-    });
+    db.sessions.unshift(completedSession);
   } else {
-    db.sessions[sessIdx].status = report.overallStatus === 'DISQUALIFIED' ? 'DISQUALIFIED' : 'COMPLETED';
-    db.sessions[sessIdx].completedAt = report.createdAt || new Date().toISOString();
+    db.sessions[sessIdx] = completedSession;
   }
 
-  saveDatabase(db);
+  if (getKvConfig()) {
+    await kvCommand(['HSET', 'ai_screening:sessions', completedSession.id, JSON.stringify(completedSession)]);
+  }
+
+  saveLocalDatabase(db);
   return report;
 }

@@ -146,6 +146,7 @@ export interface TranscriptTurn {
   pointsAwarded?: number;
   maxPoints?: number;
   scoringExplanation?: string;
+  audioDataUrl?: string;
   timestamp: string;
 }
 
@@ -214,11 +215,13 @@ export interface QuestionScorecard {
   questionId: string;
   category: string;
   questionText: string;
+  candidateAnswer?: string;
   isMandatory: boolean;
   maxPoints: number;
   pointsAwarded: number;
   rubricEvaluation: string;
   scoringExplanation?: string;
+  audioDataUrl?: string;
 }
 
 export interface ScreeningReport {

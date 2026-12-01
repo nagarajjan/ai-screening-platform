@@ -5,14 +5,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
   try {
     const { sessionId } = await params;
 
-    const session = getSessionById(sessionId);
+    const session = await getSessionById(sessionId);
     if (!session) {
       return NextResponse.json({ success: false, error: 'Session not found' }, { status: 404 });
     }
 
-    const campaign = getCampaignBySlug(session.campaignSlug);
-    const turns = getTranscriptTurns(sessionId);
-    const report = getReportBySessionId(sessionId);
+    const campaign = await getCampaignBySlug(session.campaignSlug);
+    const turns = await getTranscriptTurns(sessionId);
+    const report = await getReportBySessionId(sessionId);
 
     return NextResponse.json({
       success: true,

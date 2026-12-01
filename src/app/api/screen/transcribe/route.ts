@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAdminAIConfig } from "@/lib/ai-client";
 
 export async function POST(req: NextRequest) {
   try {
@@ -10,16 +11,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No audio file received" }, { status: 400 });
     }
 
-    const buffer = Buffer.from(await audioFile.arrayBuffer());
-    const base64Audio = buffer.toString("base64");
-    const mimeType = (audioFile.type || "audio/webm").split(";")[0];
+    const config = getAdminAIConfig();
+    const geminiKey = config.apiKeys.google || process.env.GEMINI_API_KEY;
+    const groqKey = config.apiKeys.groq || process.env.GROQ_API_KEY;
+    const openaiKey = config.apiKeys.openai || process.env.OPENAI_API_KEY;
 
-    // Use Gemini REST API if GEMINI_API_KEY available
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (apiKey) {
+    // 1. Try Gemini REST API audio transcription if key available
+    if (geminiKey) {
       try {
+        const buffer = Buffer.from(await audioFile.arrayBuffer());
+        const base64Audio = buffer.toString("base64");
+        const mimeType = (audioFile.type || "audio/webm").split(";")[0];
+
         const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -27,12 +32,7 @@ export async function POST(req: NextRequest) {
               contents: [
                 {
                   parts: [
-                    {
-                      inlineData: {
-                        mimeType,
-                        data: base64Audio,
-                      },
-                    },
+                    { inlineData: { mimeType, data: base64Audio } },
                     {
                       text: `Please transcribe exactly what the speaker says in this audio clip. The speaker is answering this screening question: "${questionText}". Return ONLY the raw transcript text, with no explanations or timestamps.`,
                     },
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
           const data = await response.json();
           const transcript = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
           if (transcript) {
-            return NextResponse.json({ transcript });
+            return NextResponse.json({ transcript, provider: "gemini" });
           }
         }
       } catch (geminiErr) {
@@ -55,10 +55,59 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // If no API key or audio was silent/unintelligible, return empty transcript so system does not invent answers
+    // 2. Try Groq Whisper if key available
+    if (groqKey) {
+      try {
+        const fd = new FormData();
+        fd.append("file", audioFile, "recording.webm");
+        fd.append("model", "whisper-large-v3-turbo");
+        const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${groqKey}` },
+          body: fd,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const transcript = data.text?.trim() || "";
+          if (transcript) {
+            return NextResponse.json({ transcript, provider: "groq" });
+          }
+        }
+      } catch (groqErr) {
+        console.warn("Groq audio transcription fallback:", groqErr);
+      }
+    }
+
+    // 3. Try OpenAI Whisper if key available
+    if (openaiKey) {
+      try {
+        const fd = new FormData();
+        fd.append("file", audioFile, "recording.webm");
+        fd.append("model", "whisper-1");
+        const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${openaiKey}` },
+          body: fd,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const transcript = data.text?.trim() || "";
+          if (transcript) {
+            return NextResponse.json({ transcript, provider: "openai" });
+          }
+        }
+      } catch (openaiErr) {
+        console.warn("OpenAI audio transcription fallback:", openaiErr);
+      }
+    }
+
+    const hasSttKey = Boolean(geminiKey || groqKey || openaiKey);
     return NextResponse.json({
       transcript: "",
-      message: "No clear speech detected in recording. Please speak clearly into your microphone or type your answer.",
+      reason: hasSttKey ? "empty_audio" : "no_stt_provider",
+      message: hasSttKey
+        ? "No clear speech detected in recording. Please speak clearly or type your answer."
+        : "Voice audio recorded. Live speech-to-text requires Chrome/Edge/Safari browser dictation or a Gemini/OpenAI/Groq API key.",
     });
   } catch (error: any) {
     console.error("Transcribe API error:", error);

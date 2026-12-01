@@ -89,6 +89,8 @@ export default function OwnerStudioPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [blueprint, setBlueprint] = useState<any | null>(null);
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
+  const [portableQuery, setPortableQuery] = useState<string>("");
+  const [persistedToCloud, setPersistedToCloud] = useState<boolean>(true);
   const [copied, setCopied] = useState(false);
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
 
@@ -256,11 +258,28 @@ export default function OwnerStudioPage() {
 
     if (typeof window !== "undefined") {
       localStorage.setItem(`campaign_${slug}`, JSON.stringify(finalCampaign));
+      try {
+        const existingLocalCampaigns = JSON.parse(localStorage.getItem("ai_screening_local_campaigns") || "[]");
+        const localSummary = {
+          id: finalCampaign.campaign_id,
+          slug,
+          title: blueprint.title,
+          domainCategory: effectiveDomain,
+          screeningObjective: objective,
+          targetAudienceType: audienceType,
+          createdAt: new Date().toISOString(),
+        };
+        localStorage.setItem(
+          "ai_screening_local_campaigns",
+          JSON.stringify([localSummary, ...existingLocalCampaigns.filter((c: any) => c.slug !== slug)])
+        );
+      } catch (_) {}
     }
 
     // Persist to backend API
+    let cloudSaved = false;
     try {
-      await fetch('/api/campaigns', {
+      const res = await fetch('/api/campaigns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -313,17 +332,30 @@ export default function OwnerStudioPage() {
           asrNormalizationMap: blueprint.asr_normalization_map || {}
         })
       });
+      const resData = await res.json();
+      cloudSaved = Boolean(resData?.storage?.persistedToCloud);
     } catch (e) {
       console.warn("Could not save to db backend, localStorage active:", e);
     }
 
+    setPersistedToCloud(cloudSaved);
+    if (!cloudSaved) {
+      const { encodePortableCampaign } = await import('@/lib/portable-campaign');
+      const encoded = encodePortableCampaign(finalCampaign as any);
+      setPortableQuery(encoded ? `?cfg=${encoded}` : "");
+    } else {
+      setPortableQuery("");
+    }
     setPublishedSlug(slug);
   };
 
-  const shareableUrl =
+  const baseShareableUrl =
     typeof window !== "undefined" && publishedSlug
       ? `${window.location.origin}/screen/${publishedSlug}`
       : "";
+  const shareableUrl = baseShareableUrl ? `${baseShareableUrl}${portableQuery}` : "";
+  const appendQueryParam = (url: string, key: string, val: string) =>
+    url.includes("?") ? `${url}&${key}=${encodeURIComponent(val)}` : `${url}?${key}=${encodeURIComponent(val)}`;
 
   const handleCopyLink = () => {
     if (!shareableUrl) return;
@@ -652,21 +684,27 @@ export default function OwnerStudioPage() {
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copied ? "Copied" : "Copy Link"}</span>
                   </button>
-                  <Link
-                    href={`/screen/${publishedSlug}`}
+                  <a
+                    href={`/screen/${publishedSlug}${portableQuery}`}
                     target="_blank"
+                    rel="noreferrer"
                     className="px-3.5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors"
                   >
                     <span>Open Default</span>
                     <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
+                  </a>
                 </div>
+                {!persistedToCloud && (
+                  <div className="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-lg px-3 py-2">
+                    Portable Self-Contained Link active (Vercel serverless mode without Redis). Connect free Upstash Redis / Vercel KV in Vercel Storage for short links and cross-device report sync.
+                  </div>
+                )}
 
                 {/* Modality Specific Share Links */}
                 <div className="pt-2 flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-slate-400 font-medium">Pre-set Candidate Modality:</span>
                   <a
-                    href={`${shareableUrl}?mode=voice`}
+                    href={appendQueryParam(shareableUrl, "mode", "voice")}
                     target="_blank"
                     rel="noreferrer"
                     className="px-2.5 py-1 rounded-lg bg-cyan-950/40 border border-cyan-800/60 text-cyan-300 hover:bg-cyan-900/50 flex items-center gap-1"
@@ -677,7 +715,7 @@ export default function OwnerStudioPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(`${shareableUrl}?mode=voice`);
+                      navigator.clipboard.writeText(appendQueryParam(shareableUrl, "mode", "voice"));
                       alert("Voice interview link copied!");
                     }}
                     className="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-0.5"
@@ -688,7 +726,7 @@ export default function OwnerStudioPage() {
                   <span className="text-slate-600">•</span>
 
                   <a
-                    href={`${shareableUrl}?mode=text`}
+                    href={appendQueryParam(shareableUrl, "mode", "text")}
                     target="_blank"
                     rel="noreferrer"
                     className="px-2.5 py-1 rounded-lg bg-purple-950/40 border border-purple-800/60 text-purple-300 hover:bg-purple-900/50 flex items-center gap-1"
@@ -699,7 +737,7 @@ export default function OwnerStudioPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(`${shareableUrl}?mode=text`);
+                      navigator.clipboard.writeText(appendQueryParam(shareableUrl, "mode", "text"));
                       alert("Text chat interview link copied!");
                     }}
                     className="text-[11px] text-purple-400 hover:text-purple-300 flex items-center gap-0.5"
@@ -716,7 +754,8 @@ export default function OwnerStudioPage() {
                     </div>
                     <div className="space-y-1.5 max-h-40 overflow-y-auto">
                       {roster.map((p) => {
-                        const pUrl = `${shareableUrl}?name=${encodeURIComponent(p.name)}&email=${encodeURIComponent(p.email)}&role=${encodeURIComponent(p.roleOrCompany || '')}`;
+                        const sep = shareableUrl.includes("?") ? "&" : "?";
+                        const pUrl = `${shareableUrl}${sep}name=${encodeURIComponent(p.name)}&email=${encodeURIComponent(p.email)}&role=${encodeURIComponent(p.roleOrCompany || '')}`;
                         return (
                           <div key={p.id} className="flex items-center justify-between p-2 bg-slate-900 rounded-lg text-xs">
                             <span className="text-slate-300 font-medium">

@@ -37,8 +37,8 @@ export async function POST(req: NextRequest) {
     const questionIndex = body.questionIndex !== undefined ? body.questionIndex : 0;
     const retryCount = body.retryCount || 0;
 
-    const session = sessionId ? getSessionById(sessionId) : null;
-    const campaign = session ? getCampaignBySlug(session.campaignSlug) : null;
+    const session = sessionId ? await getSessionById(sessionId) : null;
+    const campaign = session ? await getCampaignBySlug(session.campaignSlug) : null;
     const question = campaign?.questions?.[questionIndex];
 
     const domainCategory = body.domainCategory || campaign?.domainCategory || "General Assessment";
@@ -179,11 +179,11 @@ Applied ASR Corrections: ${JSON.stringify(appliedCorrections)}
         scoringExplanation,
         timestamp: new Date().toISOString()
       };
-      saveTranscriptTurn(savedTurn);
+      await saveTranscriptTurn(savedTurn);
 
       if (parsed.is_valid) {
         session.currentQuestionIndex = questionIndex + 1;
-        saveSession(session);
+        await saveSession(session);
       }
     }
 

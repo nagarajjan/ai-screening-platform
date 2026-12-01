@@ -33,17 +33,50 @@ export default function OwnerDashboardPage() {
   const [selectedFilter, setSelectedFilter] = useState<string>('ALL');
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
+  const [storageStatus, setStorageStatus] = useState<{ mode: string; persistedToCloud: boolean; label: string } | null>(null);
 
   useEffect(() => {
     async function loadDashboardData() {
       try {
         const res = await fetch('/api/sessions');
         const data = await res.json();
-        if (data.success) {
-          setCampaigns(data.campaigns || []);
-          setSessions(data.sessions || []);
-          setReports(data.reports || []);
+        let serverCampaigns: Campaign[] = data.success ? data.campaigns || [] : [];
+        let serverSessions: Session[] = data.success ? data.sessions || [] : [];
+        let serverReports: ScreeningReport[] = data.success ? data.reports || [] : [];
+        if (data.storage) {
+          setStorageStatus(data.storage);
         }
+
+        // Merge with browser localStorage cache so newly completed sessions/reports always appear on this browser even in ephemeral serverless mode
+        if (typeof window !== 'undefined') {
+          try {
+            const localSessions: Session[] = JSON.parse(localStorage.getItem('ai_screening_local_sessions') || '[]');
+            const localReports: ScreeningReport[] = JSON.parse(localStorage.getItem('ai_screening_local_reports') || '[]');
+            const localCampaigns: Campaign[] = JSON.parse(localStorage.getItem('ai_screening_local_campaigns') || '[]');
+
+            for (const lc of localCampaigns) {
+              if (!serverCampaigns.some(sc => sc.slug.toLowerCase() === lc.slug.toLowerCase())) {
+                serverCampaigns = [lc, ...serverCampaigns];
+              }
+            }
+            for (const ls of localSessions) {
+              if (!serverSessions.some(ss => ss.id === ls.id)) {
+                serverSessions = [ls, ...serverSessions];
+              }
+            }
+            for (const lr of localReports) {
+              if (!serverReports.some(sr => sr.sessionId === lr.sessionId)) {
+                serverReports = [lr, ...serverReports];
+              }
+            }
+          } catch (localErr) {
+            console.warn('Could not merge local dashboard cache:', localErr);
+          }
+        }
+
+        setCampaigns(serverCampaigns);
+        setSessions(serverSessions);
+        setReports(serverReports);
       } catch (e) {
         console.error('Failed loading dashboard data', e);
       } finally {
@@ -53,8 +86,18 @@ export default function OwnerDashboardPage() {
     loadDashboardData();
   }, []);
 
-  const handleCopyLink = (slug: string) => {
-    const url = `${window.location.origin}/screen/${slug}`;
+  const handleCopyLink = async (slug: string) => {
+    let url = `${window.location.origin}/screen/${slug}`;
+    if (!storageStatus?.persistedToCloud && typeof window !== 'undefined') {
+      const localRaw = localStorage.getItem(`campaign_${slug}`);
+      if (localRaw) {
+        try {
+          const { encodePortableCampaign } = await import('@/lib/portable-campaign');
+          const encoded = encodePortableCampaign(JSON.parse(localRaw));
+          if (encoded) url = `${url}?cfg=${encoded}`;
+        } catch (_) {}
+      }
+    }
     if (navigator.clipboard) {
       navigator.clipboard.writeText(url);
       setCopiedSlug(slug);
@@ -91,6 +134,16 @@ export default function OwnerDashboardPage() {
           <p className="text-sm text-slate-400 mt-1">
             Track active campaign links, monitor real-time participant throughput, and review deep-dive diagnostic reports.
           </p>
+          {storageStatus && (
+            <div className={`mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-lg text-[11px] font-medium border ${
+              storageStatus.persistedToCloud
+                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                : 'bg-amber-950/30 border-amber-500/30 text-amber-300'
+            }`}>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Storage: {storageStatus.label}</span>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

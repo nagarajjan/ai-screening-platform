@@ -1,217 +1,95 @@
-# ☁️ Cloud Deployment Guide: AWS, Microsoft Azure & Google Cloud (GCP)
+# ☁️ Cloud & Server Deployment Guide: Vercel, HostGator, GCP, AWS & Azure
 
-This production deployment guide details how to host the **AI Screening & Diagnostic Platform** on the 3 major cloud hyperscalers: **AWS**, **Microsoft Azure**, and **Google Cloud Platform (GCP)**.
-
----
-
-## 1. Universal Containerization (Dockerfile)
-
-For all cloud providers, a containerized Docker build provides maximum reliability, isolated dependencies, and zero OS configuration drift.
-
-### 1.1 Production Dockerfile
-Create a file named `Dockerfile` in the root of the project:
-
-```dockerfile
-# Stage 1: Dependencies
-FROM node:20-alpine AS deps
-RUN apk add --no-cache libc6-compat
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-
-# Stage 2: Builder
-FROM node:20-alpine AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-ENV NEXT_TELEMETRY_DISABLED 1
-RUN npm run build
-
-# Stage 3: Runner
-FROM node:20-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV production
-ENV PORT 3000
-ENV HOSTNAME "0.0.0.0"
-
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/data ./data
-COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
-COPY --from=builder /app/node_modules ./node_modules
-
-USER nextjs
-EXPOSE 3000
-
-CMD ["npm", "run", "start"]
-```
-
-### 1.2 `.dockerignore`
-```text
-.git
-.next
-node_modules
-npm-debug.log
-.env.local
-.env*.local
-```
+This production deployment guide details how to host and scale the **Generic, Domain-Category & Audience-Driven AI Screening & Diagnostic Platform** across **Vercel**, **HostGator (thenewgeninfotech.com)**, **Google Cloud Platform (GCP)**, **Amazon Web Services (AWS)**, and **Microsoft Azure**.
 
 ---
 
-## 2. Option A: Google Cloud Platform (GCP) — Cloud Run (Recommended)
+## 1. ⚡ Option 1: Vercel Deployment (Fastest & Recommended)
 
-Google Cloud Run is the most cost-effective and scalable choice for Next.js App Router applications with automatic HTTPS and scale-to-zero pricing.
+Vercel is the native serverless cloud platform built by the creators of Next.js. It requires zero infrastructure maintenance, automatically provisions SSL certificates, and auto-scales on demand.
 
-### Prerequisites:
-- Google Cloud CLI (`gcloud`) installed.
-- GCP Project created with billing enabled.
-
-### Step-by-Step Procedure:
-1. **Authenticate with GCP**:
-   ```bash
-   gcloud auth login
-   gcloud config set project YOUR_GCP_PROJECT_ID
-   ```
-2. **Enable Required APIs**:
-   ```bash
-   gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com
-   ```
-3. **Build and Deploy Directly to Cloud Run**:
-   ```bash
-   gcloud run deploy ai-screening-platform \
-     --source . \
-     --platform managed \
-     --region us-central1 \
-     --allow-unauthenticated \
-     --port 3000 \
-     --memory 2Gi \
-     --cpu 2 \
-     --set-env-vars="NODE_ENV=production,FREEMODEL_API_KEY=fm_your_key,GEMINI_API_KEY=AIzaSy_your_key,OPENAI_API_KEY=sk_your_key"
-   ```
-4. **Access Your Live URL**:
-   Cloud Run outputs a permanent HTTPS address:
-   `https://ai-screening-platform-xxxxxx-uc.a.run.app`
+### 1.1 Prerequisites
+- A GitHub account with the repository pushed: `https://github.com/nagarajjan/ai-screening-platform`
+- A Vercel account ([vercel.com](https://vercel.com)) connected to GitHub.
 
 ---
 
-## 3. Option B: Amazon Web Services (AWS) — AWS App Runner
+### 1.2 Step-by-Step Vercel Setup
 
-AWS App Runner is AWS's modern fully managed container platform. It requires zero infrastructure management and provisions SSL certificates automatically.
+1. **Import the Git Repository**:
+   - Go to [vercel.com/new](https://vercel.com/new).
+   - Under **Import Git Repository**, select your GitHub account and locate `nagarajjan/ai-screening-platform`.
+   - Click **Import**.
 
-### Step-by-Step Procedure:
+2. **Configure Project Settings**:
+   - **Project Name**: `ai-screening-platform` (or your choice).
+   - **Framework Preset**: `Next.js` (automatically detected).
+   - **Root Directory**: `./` (leave default).
+   - **Build and Output Settings**:
+     - *Build Command*: `npm run build` (configured with `next build --webpack`).
+     - *Output Directory*: Next.js default (`.next`).
 
-#### Approach 1: AWS Console (No CLI needed)
-1. Push your repository to **GitHub** (public or private).
-2. Open the **AWS App Runner Console** (`https://console.aws.amazon.com/apprunner`).
-3. Click **"Create service"**:
-   - **Source code repository**: Connect your GitHub repo.
-   - **Branch**: `main`.
-   - **Configuration**:
-     - Runtime: `Node.js 20` (or `Container image`).
-     - Build command: `npm ci && npm run build`.
-     - Start command: `npm run start -- -p 8080`.
-     - Port: `8080`.
-4. **Environment Variables**:
-   Add:
-   - `FREEMODEL_API_KEY`: `fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1`
-   - `OPENAI_API_KEY`: `sk-...`
-   - `GEMINI_API_KEY`: `AIza...`
-5. Click **Create & Deploy**. App Runner generates your live HTTPS link (e.g. `https://xxxxxx.us-east-1.awsapprunner.com`).
+3. **Configure Environment Variables**:
+   Expand the **Environment Variables** accordion and add:
+   | Key | Recommended Value | Purpose |
+   | :--- | :--- | :--- |
+   | `FREEMODEL_API_KEY` | `fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1` | FreeModel Gateway (Claude Haiku 5.5 / Sonnet / Llama) |
+   | `KV_REST_API_URL` & `KV_REST_API_TOKEN` | *(Recommended — auto-added via Vercel Storage -> Upstash Redis)* | Cross-device cloud database persistence for reports, sessions & campaigns |
+   | `GEMINI_API_KEY` | *(Optional)* Your Google Gemini Key | Direct Google Gemini REST API & server audio transcription |
+   | `OPENAI_API_KEY` | *(Optional)* Your OpenAI Key | Direct OpenAI GPT-4o API & Whisper audio transcription |
+   | `GROQ_API_KEY` | *(Optional)* Your Groq API Key | Ultra-fast LPU inference & Whisper audio transcription |
 
-#### Approach 2: AWS Elastic Container Registry (ECR) + ECS Fargate
-```bash
-# Authenticate Docker to AWS ECR
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com
+4. **Enable Persistent Cloud Storage on Vercel (1-Click Setup)**:
+   Because Vercel serverless functions have a read-only filesystem (`EROFS` on `/var/task`) and ephemeral `/tmp`, connect a free Redis store so outside customer reports save permanently and appear immediately in your Management Dashboard across all devices:
+   - Open your Vercel project -> **Storage** tab -> **Browse Marketplace** -> **Upstash** (Serverless Redis).
+   - Click **Add Integration** -> Select Free Tier -> Connect to your `ai-screening-platform` project.
+   - Vercel automatically injects `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`).
+   - Click **Redeploy** — the Dashboard will now display `Storage: Upstash / Vercel KV Persistent Store`!
 
-# Build and Push
-docker build -t ai-screening-platform .
-docker tag ai-screening-platform:latest YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/ai-screening-platform:latest
-docker push YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/ai-screening-platform:latest
-```
-
----
-
-## 4. Option C: Microsoft Azure — Azure App Service / Container Apps
-
-Azure App Service provides enterprise identity integration and automatic SSL.
-
-### Step-by-Step Procedure:
-
-1. **Install Azure CLI**:
-   ```bash
-   az login
-   ```
-2. **Create a Resource Group**:
-   ```bash
-   az group create --name ScreeningPlatformRG --location eastus
-   ```
-3. **Deploy as Node.js Web App**:
-   ```bash
-   # Create App Service Plan (B1 basic or P1V3 production)
-   az appservice plan create --name ScreeningPlan --resource-group ScreeningPlatformRG --sku B1 --is-linux
-
-   # Create Web App
-   az webapp create --resource-group ScreeningPlatformRG --plan ScreeningPlan --name my-ai-screening-platform --runtime "NODE:20-lts"
-   ```
-4. **Configure Environment Variables in Azure**:
-   ```bash
-   az webapp config appsettings set --resource-group ScreeningPlatformRG --name my-ai-screening-platform --settings \
-     NODE_ENV=production \
-     PORT=3000 \
-     FREEMODEL_API_KEY="fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1" \
-     OPENAI_API_KEY="sk-..."
-   ```
-5. **Deploy Code via Zip / Git**:
-   ```bash
-   az webapp deployment source config-zip --resource-group ScreeningPlatformRG --name my-ai-screening-platform --src build.zip
-   ```
-6. **Access Your Live URL**:
-   Your app is active at:
-   `https://my-ai-screening-platform.azurewebsites.net`
+5. **Deploy**:
+   - Click the black **Deploy** button.
+   - Vercel installs dependencies, compiles all static and dynamic pages, and deploys your serverless endpoints in ~30–45 seconds.
+   - You will receive a live URL: `https://ai-screening-platform-*.vercel.app`.
 
 ---
 
-## 5. Domain & SSL Setup Checklist
+### 1.3 Mapping Your Custom Domain (`screen.thenewgeninfotech.com`)
 
-Once deployed to your chosen cloud:
-1. **Custom Domain**: Map `screen.yourcompany.com` in AWS Route 53, Azure Custom Domains, or GCP Cloud Domains.
-2. **SSL / TLS**: All three clouds provide free managed SSL certificates.
-3. **Persistence Volume**:
-   - For high availability, mount an AWS EFS volume, Azure File Share, or Google Cloud Storage bucket to `/app/data` to ensure `data/db.json` and session reports persist across container restarts.
-   - Alternatively, point database operations to a managed PostgreSQL / Supabase instance using `@/lib/db.ts`.
+You can map your subdomain from HostGator directly to your Vercel deployment:
 
----
+1. **Add Domain in Vercel**:
+   - In your Vercel project dashboard, go to **Settings** -> **Domains**.
+   - Type `screen.thenewgeninfotech.com` and click **Add**.
+   - Vercel displays the required DNS record:
+     - **Type**: `CNAME`
+     - **Name / Host**: `screen`
+     - **Value / Target**: `cname.vercel-dns.com`
 
-## 6. HostGator & Custom Domain Deployment Guide (e.g., `thenewgeninfotech.com`)
+2. **Add CNAME Record in HostGator (cPanel)**:
+   - Log into your HostGator cPanel portal.
+   - Navigate to **Domains** -> **Zone Editor** (or **DNS Zone Editor**).
+   - Locate `thenewgeninfotech.com` and click **Manage** -> **+ Add Record**.
+   - Enter:
+     - **Type**: `CNAME`
+     - **Name**: `screen.thenewgeninfotech.com.` (or `screen`)
+     - **Record / Target**: `cname.vercel-dns.com.`
+     - **TTL**: `14400` (or `Automatic`)
+   - Click **Save Record**.
 
-If you manage your own domain or hosting through **HostGator** (e.g., `www.thenewgeninfotech.com`), you can seamlessly attach the AI Screening Platform.
-
-### 6.1 Recommended Architecture: Subdomain Mapping (`screen.thenewgeninfotech.com`)
-This approach ensures your primary corporate website on HostGator remains untouched while the AI Screening Platform runs at enterprise performance with free automatic SSL.
-
-1. **Deploy to Next.js Hosting (Vercel or Cloud Run)**:
-   - Import your GitHub repository: `https://github.com/nagarajjan/ai-screening-platform`.
-   - Add environment variable: `FREEMODEL_API_KEY=fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1`.
-   - In project settings, add custom domain: `screen.thenewgeninfotech.com`.
-2. **Configure DNS in HostGator cPanel**:
-   - Log in to **HostGator cPanel** -> Navigate to **Zone Editor** (or **DNS Management**).
-   - Under `thenewgeninfotech.com`, click **+ CNAME Record**.
-   - **Name**: `screen` (or `screen.thenewgeninfotech.com`).
-   - **TTL**: `14400` (default).
-   - **Record / Target**: `cname.vercel-dns.com` (or your cloud endpoint).
-3. **Outcome**:
-   Your platform is immediately accessible worldwide at:
-   👉 **`https://screen.thenewgeninfotech.com/screen/ai-adoption-leader-2026`**
+3. **Verification**:
+   - Within 5–15 minutes, Vercel verifies the DNS record and automatically generates a free Let's Encrypt SSL certificate.
+   - Your platform will be accessible at: `https://screen.thenewgeninfotech.com`!
 
 ---
 
-### 6.2 Hosting Directly on HostGator VPS / Dedicated Server (SSH + PM2)
+## 2. 🌐 Option 2: HostGator Hosting (`thenewgeninfotech.com`)
+
+If you prefer to host directly on HostGator infrastructure:
+
+### 2.1 HostGator VPS / Dedicated Server (SSH + PM2)
 If you have a Linux VPS or Dedicated server with HostGator:
 
-1. **Connect to HostGator via SSH**:
+1. **Connect via SSH**:
    ```bash
    ssh root@YOUR_HOSTGATOR_SERVER_IP
    ```
@@ -237,13 +115,13 @@ If you have a Linux VPS or Dedicated server with HostGator:
    FREEMODEL_API_KEY=fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1
    EOF
    ```
-5. **Launch with PM2 (Auto-Restart Daemon)**:
+5. **Launch with PM2**:
    ```bash
    pm2 start npm --name "ai-screening" -- start
    pm2 save
    pm2 startup
    ```
-6. **Configure Nginx Reverse Proxy** (routes `screen.thenewgeninfotech.com` to port 3000):
+6. **Configure Nginx Reverse Proxy**:
    ```nginx
    server {
        server_name screen.thenewgeninfotech.com;
@@ -258,19 +136,135 @@ If you have a Linux VPS or Dedicated server with HostGator:
    }
    ```
 
----
-
-### 6.3 Hosting via HostGator cPanel Shared Hosting ("Setup Node.js App")
+### 2.2 HostGator cPanel Shared Hosting ("Setup Node.js App")
 If your HostGator account is on a cPanel Shared Hosting plan:
-
-1. In cPanel, navigate to the **Software** section -> **Setup Node.js App**.
+1. In cPanel, navigate to **Software** -> **Setup Node.js App**.
 2. Click **Create Application**:
-   - **Node.js version**: `20.x` (or latest available).
-   - **Application mode**: `Production`.
-   - **Application root**: `ai-screening-platform`.
-   - **Application URL**: `screen.thenewgeninfotech.com` (create the subdomain first in cPanel -> Subdomains).
+   - **Node.js version**: `20.x`
+   - **Application mode**: `Production`
+   - **Application root**: `ai-screening-platform`
+   - **Application URL**: `screen.thenewgeninfotech.com`
    - **Application startup file**: `node_modules/next/dist/bin/next` (Argument: `start`).
-3. Upload the project files or pull via cPanel Git Version Control.
-4. Add the `FREEMODEL_API_KEY` under **Environment Variables**.
+3. Deploy files via cPanel Git Version Control or File Manager.
+4. Add environment variables under **Environment Variables**.
 5. Click **Run NPM Install** -> Click **Restart**.
 
+---
+
+## 3. ☁️ Option 3: Google Cloud Platform (GCP) — Cloud Run
+
+Cloud Run provides fully managed serverless containers with scale-to-zero pricing.
+
+### 3.1 Containerize with Docker
+Create `Dockerfile`:
+```dockerfile
+FROM node:20-alpine AS deps
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED 1
+RUN npm run build
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV production
+ENV PORT 3000
+ENV HOSTNAME "0.0.0.0"
+
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nextjs
+
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/data ./data
+COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
+COPY --from=builder /app/node_modules ./node_modules
+
+USER nextjs
+EXPOSE 3000
+CMD ["npm", "run", "start"]
+```
+
+### 3.2 Build & Deploy Command
+```bash
+# Set project
+gcloud config set project YOUR_GCP_PROJECT_ID
+
+# Build container in Google Artifact Registry
+gcloud builds submit --tag gcr.io/YOUR_GCP_PROJECT_ID/ai-screening-platform:latest
+
+# Deploy to Cloud Run
+gcloud run deploy ai-screening-platform \
+  --image gcr.io/YOUR_GCP_PROJECT_ID/ai-screening-platform:latest \
+  --platform managed \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --port 3000 \
+  --memory 1Gi \
+  --cpu 1 \
+  --set-env-vars FREEMODEL_API_KEY="fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1"
+```
+
+---
+
+## 4. ☁️ Option 4: Amazon Web Services (AWS) — AWS App Runner
+
+AWS App Runner builds directly from your GitHub repository or ECR container image with automatic scaling and load balancing.
+
+### 4.1 Deployment Steps
+1. Navigate to **AWS Console** -> **AWS App Runner**.
+2. Click **Create service**.
+3. Under **Source**:
+   - Choose **Source code repository** -> Connect GitHub -> select `nagarajjan/ai-screening-platform`, branch `main`.
+4. Under **Build settings**:
+   - **Runtime**: `Nodejs 20`
+   - **Build command**: `npm install && npm run build`
+   - **Start command**: `npm run start`
+   - **Port**: `3000`
+5. Under **Environment variables**:
+   - Add `FREEMODEL_API_KEY`: `fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1`.
+6. Click **Create & Deploy**.
+
+---
+
+## 5. ☁️ Option 5: Microsoft Azure — Azure App Service (Linux)
+
+### 5.1 Deployment Steps via Azure CLI
+```bash
+# Create Resource Group
+az group create --name rg-ai-screening --location eastus
+
+# Create App Service Plan (B1 basic or Free F1)
+az appservice plan create --name plan-ai-screening --resource-group rg-ai-screening --sku B1 --is-linux
+
+# Create Web App with Node 20
+az webapp create --resource-group rg-ai-screening --plan plan-ai-screening --name screen-ai-app --runtime "NODE:20-lts"
+
+# Configure Environment Variables
+az webapp config appsettings set --resource-group rg-ai-screening --name screen-ai-app --settings \
+  WEBSITE_NODE_DEFAULT_VERSION="~20" \
+  PORT="3000" \
+  FREEMODEL_API_KEY="fm_6862755161bf93512e9e4c3eca2bc85a94c8d281fb06cbe1"
+
+# Deploy via GitHub Actions or Local Git
+az webapp deployment source config --name screen-ai-app --resource-group rg-ai-screening \
+  --repo-url https://github.com/nagarajjan/ai-screening-platform --branch main --manual-integration
+```
+
+---
+
+## 6. 📊 Cloud Cost & Architecture Comparison
+
+| Platform | Tier | Monthly Cost Estimate | Pros | Best For |
+| :--- | :--- | :--- | :--- | :--- |
+| **Vercel** | Hobby (Free) / Pro ($20) | **$0.00 / month** | Instant setup, zero maintenance, auto SSL, Next.js optimized | **Fastest, recommended production choice** |
+| **HostGator** | Existing Plan | **$0.00 extra** | Uses your existing hosting account & `thenewgeninfotech.com` | If you want to keep everything in HostGator |
+| **GCP Cloud Run** | Serverless | **~$0 - $5 / month** | Scales to 0, pay-per-request, fast APAC/US regions | Enterprise containerized microservices |
+| **AWS App Runner** | Managed Container | **~$7 - $15 / month** | Full AWS ecosystem integration | AWS-native enterprise architectures |
+| **Azure App Service** | B1 Basic | **~$12 / month** | Deep Active Directory/Azure integration | Enterprise corporate IT environments |

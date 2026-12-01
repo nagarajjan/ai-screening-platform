@@ -11,7 +11,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Campaign slug is required' }, { status: 400 });
     }
 
-    const campaign = getCampaignBySlug(campaignSlug);
+    const campaign = await getCampaignBySlug(campaignSlug);
     if (!campaign) {
       return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
     }
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
       completedAt: isDisqualified ? new Date().toISOString() : undefined
     };
 
-    saveSession(session);
+    await saveSession(session);
 
     return NextResponse.json({
       success: true,

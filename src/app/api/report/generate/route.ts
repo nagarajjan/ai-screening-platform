@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { saveScreeningReport } from "@/lib/db";
+import { saveScreeningReport, saveTranscriptTurn, getStorageStatus } from "@/lib/db";
 import { QuestionScorecard } from "@/types";
 import { callConfiguredAI } from "@/lib/ai-client";
 
@@ -30,6 +30,7 @@ interface DigestedTurn {
 interface GenerateReportRequest {
   sessionId: string;
   campaign: {
+    slug?: string;
     title: string;
     domain_category: string;
     audience_type: string;
@@ -38,11 +39,14 @@ interface GenerateReportRequest {
     insight_criteria?: any[];
     questions?: any[];
   };
+  modality?: "voice" | "text";
   candidateName?: string;
+  candidateEmail?: string;
+  candidateRole?: string;
   gatekeeperResponses: Record<string, unknown>;
   gatekeeperPassed: boolean;
   disqualifyReason?: string;
-  digestedTurns: DigestedTurn[];
+  digestedTurns: Array<DigestedTurn & { audioDataUrl?: string }>;
 }
 
 export async function POST(req: NextRequest) {
@@ -51,7 +55,10 @@ export async function POST(req: NextRequest) {
     const {
       sessionId,
       campaign,
+      modality = "voice",
       candidateName,
+      candidateEmail,
+      candidateRole,
       gatekeeperResponses,
       gatekeeperPassed,
       disqualifyReason,
@@ -94,7 +101,8 @@ export async function POST(req: NextRequest) {
         isMandatory,
         maxPoints: maxPts,
         pointsAwarded: pts,
-        rubricEvaluation: turn.scoringExplanation || `${pts}/${maxPts} points awarded.`
+        rubricEvaluation: turn.scoringExplanation || `${pts}/${maxPts} points awarded.`,
+        ...(turn.audioDataUrl ? { audioDataUrl: turn.audioDataUrl } : {})
       };
     });
 
@@ -210,12 +218,17 @@ ${JSON.stringify(questionScorecards, null, 2)}
       };
     }
 
+    const storage = getStorageStatus();
     const fullReportPayload = {
       sessionId,
       candidateName: candidateName || "Participant",
       candidate_name: candidateName || "Participant",
+      candidate_email: candidateEmail || undefined,
+      candidate_role: candidateRole || undefined,
+      modality,
       generatedAt: new Date().toISOString(),
       campaignMeta: {
+        slug: campaign.slug || "campaign",
         title: campaign.title,
         domainCategory: campaign.domain_category,
         audienceType: campaign.audience_type,
@@ -233,81 +246,124 @@ ${JSON.stringify(questionScorecards, null, 2)}
       questionScorecards,
       ...compiledReport,
       annotatedTranscript: digestedTurns,
+      storage,
     };
 
-    // Save to persistent database
+    // Save to persistent database (KV / Local Disk / Serverless /tmp)
     try {
-      saveScreeningReport({
-        id: `rep_${Date.now()}`,
-        sessionId,
-        campaignSlug: (campaign as any).slug || "campaign",
-        candidateName: candidateName || "Participant",
-        overallStatus: (compiledReport.verdict_status?.includes("QUALIFIED")
-          ? "QUALIFIED / LOW RISK"
-          : "CONDITIONAL / MODERATE RISK") as any,
-        overallScore: compiledReport.overall_score || pointsPercentage,
-        totalPointsEarned,
-        totalPointsPossible,
-        pointsPercentage,
-        mandatoryQuestionsCompleted: mandatoryCompleted,
-        mandatoryQuestionsTotal: mandatoryTotal,
-        questionScorecards,
-        executiveSynthesis: compiledReport.executive_summary || "",
-        gatekeeperSummary: Object.entries(gatekeeperResponses || {}).map(([k, v]) => ({
-          questionId: k,
-          question: k,
-          answer: v,
-          passed: gatekeeperPassed
-        })),
-        positiveIndicators: (compiledReport.positive_indicators || []).map((p: any) => ({
-          category: p.category,
-          indicator: p.title,
-          evidence: p.evidence,
-          confidence: 90
-        })),
-        negativeIndicators: (compiledReport.negative_indicators_and_gaps || []).map((n: any) => ({
-          category: "General",
-          indicator: n.title,
-          evidence: n.detail,
-          riskLevel: n.severity === "HIGH" ? "HIGH" : "MEDIUM"
-        })),
-        categoryBreakdowns: (compiledReport.category_insights || []).map((c: any) => ({
-          category: c.category,
-          score: c.score,
-          status: c.score >= 85 ? "STRONG" : "ADEQUATE",
-          digestedSummary: c.digested_narrative,
-          extractedEntities: { metrics: c.key_entities_and_metrics },
-          riskLevel: c.risk_or_confidence_label?.toLowerCase().includes("risk") ? "HIGH" : "LOW",
-          confidenceLevel: 90
-        })),
-        strategicRecommendations: {
-          optionA: {
-            title: compiledReport.strategic_options?.[0]?.option_label || "Option A",
-            description: compiledReport.strategic_options?.[0]?.rationale || "",
-            tradeOffs: "Standard",
-            suitability: compiledReport.strategic_options?.[0]?.fit_tag || "Best Fit"
+      await Promise.all(
+        digestedTurns.map((t, idx) =>
+          saveTranscriptTurn({
+            id: `turn_${sessionId}_${idx + 1}`,
+            sessionId,
+            questionId: t.questionId || `q_${idx + 1}`,
+            questionIndex: idx,
+            questionText: t.questionText,
+            category: t.insightCategory || "General",
+            rawParticipantInput: t.rawInput,
+            normalizedParticipantInput: t.normalizedInput || t.rawInput,
+            isNormalized: (t.appliedCorrections || []).length > 0,
+            aiDigestedSummary: t.digestedSummary || "",
+            aiResponseText: "",
+            isValid: true,
+            retryCount: 0,
+            sentimentFlag: t.sentimentFlag || "POSITIVE",
+            extractedEntities: { entities: t.extractedEntities || [] },
+            matchedSignals: {
+              positive: t.matchedPositiveSignals || [],
+              negative: t.matchedNegativeSignals || [],
+            },
+            pointsAwarded: t.pointsAwarded,
+            maxPoints: t.maxPoints,
+            scoringExplanation: t.scoringExplanation,
+            ...(t.audioDataUrl ? { audioDataUrl: t.audioDataUrl } : {}),
+            timestamp: t.timestamp || new Date().toISOString(),
+          })
+        )
+      );
+
+      await saveScreeningReport(
+        {
+          id: `rep_${Date.now()}`,
+          sessionId,
+          campaignSlug: campaign.slug || "campaign",
+          candidateName: candidateName || "Participant",
+          overallStatus: (compiledReport.verdict_status?.includes("QUALIFIED")
+            ? "QUALIFIED / LOW RISK"
+            : "CONDITIONAL / MODERATE RISK") as any,
+          overallScore: compiledReport.overall_score || pointsPercentage,
+          totalPointsEarned,
+          totalPointsPossible,
+          pointsPercentage,
+          mandatoryQuestionsCompleted: mandatoryCompleted,
+          mandatoryQuestionsTotal: mandatoryTotal,
+          questionScorecards,
+          executiveSynthesis: compiledReport.executive_summary || "",
+          gatekeeperSummary: Object.entries(gatekeeperResponses || {}).map(([k, v]) => ({
+            questionId: k,
+            question: k,
+            answer: v,
+            passed: gatekeeperPassed
+          })),
+          positiveIndicators: (compiledReport.positive_indicators || []).map((p: any) => ({
+            category: p.category,
+            indicator: p.title,
+            evidence: p.evidence,
+            confidence: 90
+          })),
+          negativeIndicators: (compiledReport.negative_indicators_and_gaps || []).map((n: any) => ({
+            category: "General",
+            indicator: n.title,
+            evidence: n.detail,
+            riskLevel: n.severity === "HIGH" ? "HIGH" : "MEDIUM"
+          })),
+          categoryBreakdowns: (compiledReport.category_insights || []).map((c: any) => ({
+            category: c.category,
+            score: c.score,
+            status: c.score >= 85 ? "STRONG" : "ADEQUATE",
+            digestedSummary: c.digested_narrative,
+            extractedEntities: { metrics: c.key_entities_and_metrics },
+            riskLevel: c.risk_or_confidence_label?.toLowerCase().includes("risk") ? "HIGH" : "LOW",
+            confidenceLevel: 90
+          })),
+          strategicRecommendations: {
+            optionA: {
+              title: compiledReport.strategic_options?.[0]?.option_label || "Option A",
+              description: compiledReport.strategic_options?.[0]?.rationale || "",
+              tradeOffs: "Standard",
+              suitability: compiledReport.strategic_options?.[0]?.fit_tag || "Best Fit"
+            },
+            optionB: {
+              title: compiledReport.strategic_options?.[1]?.option_label || "Option B",
+              description: compiledReport.strategic_options?.[1]?.rationale || "",
+              tradeOffs: "Standard",
+              suitability: compiledReport.strategic_options?.[1]?.fit_tag || "Conditional"
+            },
+            optionC: {
+              title: compiledReport.strategic_options?.[2]?.option_label || "Option C",
+              description: compiledReport.strategic_options?.[2]?.rationale || "",
+              tradeOffs: "Standard",
+              suitability: compiledReport.strategic_options?.[2]?.fit_tag || "Alternative"
+            },
+            recommendedOption: "Option A"
           },
-          optionB: {
-            title: compiledReport.strategic_options?.[1]?.option_label || "Option B",
-            description: compiledReport.strategic_options?.[1]?.rationale || "",
-            tradeOffs: "Standard",
-            suitability: compiledReport.strategic_options?.[1]?.fit_tag || "Conditional"
+          progressiveRoadmap: {
+            immediateAction: compiledReport.progressive_roadmap?.[0]?.objectives || [],
+            shortTermFollowUp: compiledReport.progressive_roadmap?.[1]?.objectives || [],
+            longTermMonitoring: compiledReport.progressive_roadmap?.[2]?.objectives || []
           },
-          optionC: {
-            title: compiledReport.strategic_options?.[2]?.option_label || "Option C",
-            description: compiledReport.strategic_options?.[2]?.rationale || "",
-            tradeOffs: "Standard",
-            suitability: compiledReport.strategic_options?.[2]?.fit_tag || "Alternative"
-          },
-          recommendedOption: "Option A"
+          createdAt: new Date().toISOString()
         },
-        progressiveRoadmap: {
-          immediateAction: compiledReport.progressive_roadmap?.[0]?.objectives || [],
-          shortTermFollowUp: compiledReport.progressive_roadmap?.[1]?.objectives || [],
-          longTermMonitoring: compiledReport.progressive_roadmap?.[2]?.objectives || []
-        },
-        createdAt: new Date().toISOString()
-      });
+        {
+          campaignSlug: campaign.slug || "campaign",
+          participantName: candidateName || "Participant",
+          participantEmail: candidateEmail || "",
+          participantRole: candidateRole || "",
+          modality,
+          stage1Answers: gatekeeperResponses || {},
+          currentQuestionIndex: digestedTurns.length,
+        }
+      );
     } catch (e) {
       console.warn("Could not persist report to db store:", e);
     }

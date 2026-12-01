@@ -398,8 +398,16 @@ Sentiment: ${t.sentimentFlag}`).join('\n\n')}
                     "{sc.questionText}"
                   </div>
 
-                  <div className="text-xs text-slate-300 bg-slate-900/70 p-2.5 rounded-lg border border-slate-800">
-                    <strong className="text-amber-400">Rubric Feedback:</strong> {sc.scoringExplanation || sc.rubricEvaluation}
+                  <div className="text-xs text-slate-300 bg-slate-900/70 p-2.5 rounded-lg border border-slate-800 space-y-2">
+                    <div>
+                      <strong className="text-amber-400">Rubric Feedback:</strong> {sc.scoringExplanation || sc.rubricEvaluation}
+                    </div>
+                    {(sc as any).audioDataUrl && (
+                      <div className="pt-1 flex items-center gap-2">
+                        <span className="text-[11px] text-cyan-400 font-semibold">Voice Recording:</span>
+                        <audio controls src={(sc as any).audioDataUrl} className="h-7 max-w-xs" />
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

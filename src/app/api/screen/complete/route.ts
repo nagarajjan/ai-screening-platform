@@ -11,17 +11,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Session ID is required' }, { status: 400 });
     }
 
-    const session = getSessionById(sessionId);
+    const session = await getSessionById(sessionId);
     if (!session) {
       return NextResponse.json({ success: false, error: 'Session not found' }, { status: 404 });
     }
 
-    const campaign = getCampaignBySlug(session.campaignSlug);
+    const campaign = await getCampaignBySlug(session.campaignSlug);
     if (!campaign) {
       return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
     }
 
-    const turns = getTranscriptTurns(sessionId);
+    const turns = await getTranscriptTurns(sessionId);
 
     // Compile comprehensive report
     const report = await compileScreeningReport({
@@ -31,12 +31,12 @@ export async function POST(req: Request) {
       turns
     });
 
-    saveScreeningReport(report);
+    await saveScreeningReport(report);
 
     // Update session status to COMPLETED
     session.status = 'COMPLETED';
     session.completedAt = new Date().toISOString();
-    saveSession(session);
+    await saveSession(session);
 
     return NextResponse.json({
       success: true,

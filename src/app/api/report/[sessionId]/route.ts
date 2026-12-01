@@ -97,11 +97,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
       }
     }
 
-    const report = getReportBySessionId(sessionId);
-    const session = getSessionById(sessionId);
+    const report = await getReportBySessionId(sessionId);
+    const session = await getSessionById(sessionId);
     const campaignSlug = session?.campaignSlug || report?.campaignSlug;
-    const campaign = campaignSlug ? getCampaignBySlug(campaignSlug) : null;
-    const turns = getTranscriptTurns(sessionId);
+    const campaign = campaignSlug ? await getCampaignBySlug(campaignSlug) : null;
+    const turns = await getTranscriptTurns(sessionId);
 
     if (!report && !session) {
       return NextResponse.json({ error: 'Report not found' }, { status: 404 });
@@ -144,7 +144,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
         score: c.score,
         risk_or_confidence_label: c.status,
         digested_narrative: c.digestedSummary,
-        key_entities_and_metrics: Object.values(c.extractedEntities || {})
+        key_entities_and_metrics: Array.isArray(c.extractedEntities?.metrics)
+          ? c.extractedEntities.metrics
+          : Object.values(c.extractedEntities || {}).flat()
       })),
       strategic_options: [
         {
@@ -183,17 +185,35 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
           objectives: report?.progressiveRoadmap.longTermMonitoring || []
         }
       ],
-      annotatedTranscript: turns.map((t, i) => ({
-        turnIndex: i + 1,
-        insightCategory: t.category,
-        questionText: t.questionText,
-        rawInput: t.rawParticipantInput,
-        normalizedInput: t.normalizedParticipantInput,
-        appliedCorrections: t.isNormalized ? [{ from: "term", to: "canonical" }] : [],
-        digestedSummary: t.aiDigestedSummary,
-        sentimentFlag: t.sentimentFlag,
-        timestamp: t.timestamp
-      }))
+      annotatedTranscript: turns.length > 0
+        ? turns.map((t, i) => ({
+            turnIndex: i + 1,
+            insightCategory: t.category,
+            questionText: t.questionText,
+            rawInput: t.rawParticipantInput,
+            normalizedInput: t.normalizedParticipantInput,
+            appliedCorrections: t.isNormalized ? [{ from: "term", to: "canonical" }] : [],
+            digestedSummary: t.aiDigestedSummary,
+            sentimentFlag: t.sentimentFlag,
+            pointsAwarded: t.pointsAwarded,
+            maxPoints: t.maxPoints,
+            audioDataUrl: t.audioDataUrl,
+            timestamp: t.timestamp
+          }))
+        : (report?.questionScorecards || []).map((sc, i) => ({
+            turnIndex: i + 1,
+            insightCategory: sc.category,
+            questionText: sc.questionText,
+            rawInput: sc.candidateAnswer || "",
+            normalizedInput: sc.candidateAnswer || "",
+            appliedCorrections: [],
+            digestedSummary: sc.rubricEvaluation || sc.scoringExplanation || "",
+            sentimentFlag: "POSITIVE",
+            pointsAwarded: sc.pointsAwarded,
+            maxPoints: sc.maxPoints,
+            audioDataUrl: sc.audioDataUrl,
+            timestamp: report?.createdAt
+          }))
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

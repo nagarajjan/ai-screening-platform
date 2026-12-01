@@ -90,6 +90,7 @@ interface DigestedNote {
   maxPoints?: number;
   scoringExplanation?: string;
   isMandatory?: boolean;
+  audioDataUrl?: string;
 }
 
 export default function ScreeningRunner({
@@ -127,17 +128,48 @@ export default function ScreeningRunner({
   const [isProcessing, setIsProcessing] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [micErrorMsg, setMicErrorMsg] = useState<string>("");
+  const [speechStatusMsg, setSpeechStatusMsg] = useState<string>("");
   const [isAudioConnecting, setIsAudioConnecting] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioLevel, setAudioLevel] = useState(0);
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const mediaRecorderRef = useRef<any>(null);
+  const audioStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const mimeTypeRef = useRef<string>("audio/webm");
+  const recordedAudioDataUrlRef = useRef<string | undefined>(undefined);
   const timerIntervalRef = useRef<any>(null);
   const shouldListenRef = useRef(false);
+  const modalityRef = useRef<"TEXT" | "VOICE">(modality);
+  const committedTextRef = useRef<string>("");
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const animFrameRef = useRef<number | null>(null);
+  const srRestartCountRef = useRef<number>(0);
   const [digestedNotes, setDigestedNotes] = useState<DigestedNote[]>([]);
   const [showNotesSidebar, setShowNotesSidebar] = useState(true);
 
   const recognitionRef = useRef<any>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    modalityRef.current = modality;
+  }, [modality]);
+
+  useEffect(() => {
+    return () => {
+      // Cleanup audio resources on unmount
+      shouldListenRef.current = false;
+      try { recognitionRef.current?.abort(); } catch (_) {}
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+      } catch (_) {}
+      audioStreamRef.current?.getTracks().forEach((t) => t.stop());
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      try { audioCtxRef.current?.close(); } catch (_) {}
+    };
+  }, []);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -159,9 +191,9 @@ export default function ScreeningRunner({
     };
   }, [isListening]);
 
-  // Text-to-Speech helper for Voice mode
-  const speakText = (text: string) => {
-    if (modality !== "VOICE" || typeof window === "undefined" || !window.speechSynthesis) return;
+  // Text-to-Speech helper for Voice mode (uses ref + optional force flag to prevent stale closures)
+  const speakText = (text: string, forceVoice = false) => {
+    if ((!forceVoice && modalityRef.current !== "VOICE") || typeof window === "undefined" || !window.speechSynthesis) return;
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
@@ -172,109 +204,256 @@ export default function ScreeningRunner({
     }
   };
 
-  // Resilient Dual-Pipeline Audio Listener (MediaRecorder + SpeechRecognition)
-  const startListening = async () => {
-    if (typeof window === "undefined") return;
-    setMicErrorMsg("");
-    setIsAudioConnecting(true);
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setMicErrorMsg("Microphone audio device is not supported on this browser.");
-        setIsAudioConnecting(false);
-        return;
-      }
-
-      // Step 1: Request active media stream
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioChunksRef.current = [];
-
-      // Step 2: Initialize MediaRecorder for guaranteed audio capture
-      try {
-        const recorder = new MediaRecorder(stream);
-        recorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) {
-            audioChunksRef.current.push(e.data);
-          }
-        };
-        recorder.start(250);
-        mediaRecorderRef.current = recorder;
-      } catch (recErr) {
-        console.warn("MediaRecorder init failed, continuing with speech recognition:", recErr);
-      }
-
-      // Step 3: Initialize Web Speech API for real-time live typing
-      const SpeechRecognition =
-        (window as any).SpeechRecognition ||
-        (window as any).webkitSpeechRecognition;
-
-      if (SpeechRecognition) {
-        try {
-          if (recognitionRef.current) {
-            try { recognitionRef.current.abort(); } catch (_) {}
-          }
-          const recognition = new SpeechRecognition();
-          recognition.lang = "en-US";
-          recognition.interimResults = true;
-          recognition.continuous = true;
-
-          recognition.onresult = (event: any) => {
-            let transcript = "";
-            for (let i = 0; i < event.results.length; i++) {
-              transcript += event.results[i][0].transcript;
-            }
-            if (transcript.trim()) {
-              setInputText(transcript);
-            }
-          };
-
-          recognition.onerror = (e: any) => {
-            console.warn("Live speech recognizer warning:", e.error);
-          };
-
-          recognition.onend = () => {
-            if (shouldListenRef.current && isListening) {
-              try { recognition.start(); } catch (_) {}
-            }
-          };
-
-          recognitionRef.current = recognition;
-          recognition.start();
-        } catch (srErr) {
-          console.warn("Live Web Speech error:", srErr);
-        }
-      }
-
-      shouldListenRef.current = true;
-      setIsListening(true);
-      setIsAudioConnecting(false);
-    } catch (err: any) {
-      console.warn("Microphone access error:", err);
-      setIsAudioConnecting(false);
-      setIsListening(false);
-      shouldListenRef.current = false;
-      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
-        setMicErrorMsg("Microphone access was denied. Please allow microphone permissions in your browser URL bar.");
-      } else {
-        setMicErrorMsg("Microphone could not be accessed: " + (err.message || String(err)));
-      }
+  const cleanupAudioMeter = () => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    setAudioLevel(0);
+    if (audioCtxRef.current) {
+      try { audioCtxRef.current.close(); } catch (_) {}
+      audioCtxRef.current = null;
     }
   };
 
-  const stopListening = async () => {
+  const startAudioMeter = (stream: MediaStream) => {
+    try {
+      const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!shouldListenRef.current) {
+          setAudioLevel(0);
+          return;
+        }
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+        const avg = sum / dataArray.length;
+        setAudioLevel(Math.min(100, Math.round(avg * 2.2)));
+        animFrameRef.current = requestAnimationFrame(tick);
+      };
+      animFrameRef.current = requestAnimationFrame(tick);
+    } catch (err) {
+      console.warn("Audio meter unavailable:", err);
+    }
+  };
+
+  // Start Web Speech API synchronously inside user click gesture
+  const startSpeechRecognition = (): boolean => {
+    const SpeechRecognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setSpeechStatusMsg("Recording voice clip (live speech-to-text is not supported in this browser; audio is being captured and you can also type below).");
+      return false;
+    }
+
+    try {
+      if (recognitionRef.current) {
+        try { recognitionRef.current.abort(); } catch (_) {}
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = "en-US";
+      recognition.interimResults = true;
+      recognition.continuous = true;
+
+      let sessionFinal = "";
+
+      recognition.onresult = (event: any) => {
+        srRestartCountRef.current = 0;
+        let newlyFinal = "";
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const phrase = event.results[i][0]?.transcript || "";
+          if (event.results[i].isFinal) {
+            newlyFinal += phrase;
+          } else {
+            interim += phrase;
+          }
+        }
+        if (newlyFinal) {
+          const base = committedTextRef.current.trim();
+          const joined = base ? `${base} ${newlyFinal.trim()}` : newlyFinal.trim();
+          committedTextRef.current = joined;
+          sessionFinal = "";
+        } else {
+          sessionFinal = "";
+        }
+        const preview = [committedTextRef.current.trim(), sessionFinal, interim.trim()]
+          .filter(Boolean)
+          .join(" ");
+        setInputText(preview);
+      };
+
+      recognition.onerror = (e: any) => {
+        const errCode = e?.error || "unknown";
+        console.warn("Live speech recognizer warning:", errCode);
+        if (errCode === "no-speech" || errCode === "aborted") {
+          return;
+        }
+        if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+          setMicErrorMsg("Microphone or speech recognition permission was denied by the browser. Click the site lock icon in the address bar to Allow Microphone.");
+          shouldListenRef.current = false;
+          setIsListening(false);
+        } else if (errCode === "audio-capture") {
+          // On some devices holding MediaRecorder stream blocks SpeechRecognition; release MediaRecorder and retry recognition cleanly
+          if (audioStreamRef.current) {
+            try {
+              if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+                mediaRecorderRef.current.stop();
+              }
+              audioStreamRef.current.getTracks().forEach((t) => t.stop());
+              audioStreamRef.current = null;
+              cleanupAudioMeter();
+            } catch (_) {}
+          }
+          setSpeechStatusMsg("Switched to direct Speech-to-Text mode for microphone compatibility.");
+        } else if (errCode === "network") {
+          setSpeechStatusMsg("Browser speech-to-text network service interrupted; audio clip is still recording and you can type below.");
+        }
+      };
+
+      recognition.onend = () => {
+        if (shouldListenRef.current && srRestartCountRef.current < 15) {
+          srRestartCountRef.current += 1;
+          setTimeout(() => {
+            if (shouldListenRef.current) {
+              try {
+                recognition.start();
+              } catch (_) {}
+            }
+          }, 150);
+        }
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+      setSpeechStatusMsg("Live voice-to-text listening active — speak naturally.");
+      return true;
+    } catch (srErr) {
+      console.warn("Live Web Speech init error:", srErr);
+      return false;
+    }
+  };
+
+  // Resilient Dual-Pipeline Audio Listener (Synchronous SpeechRecognition + MediaRecorder + Level Meter)
+  const startListening = async () => {
+    if (typeof window === "undefined") return;
+    setMicErrorMsg("");
+    setSpeechStatusMsg("");
+
+    if (!window.isSecureContext) {
+      setMicErrorMsg("Voice recording requires a secure HTTPS connection.");
+      return;
+    }
+
+    // Stop AI speech output immediately so speakers don't echo into the microphone
+    try { window.speechSynthesis?.cancel(); } catch (_) {}
+
+    committedTextRef.current = inputText;
+    shouldListenRef.current = true;
+    srRestartCountRef.current = 0;
+    audioChunksRef.current = [];
+    recordedAudioDataUrlRef.current = undefined;
+    if (recordedAudioUrl) {
+      URL.revokeObjectURL(recordedAudioUrl);
+      setRecordedAudioUrl(null);
+    }
+
+    setIsAudioConnecting(true);
+
+    // Step 1: Start SpeechRecognition synchronously inside user click gesture!
+    const srStarted = startSpeechRecognition();
+
+    // Step 2: Request MediaStream for MediaRecorder audio backup & live visual level meter
+    let streamStarted = false;
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+
+        // If user already pressed stop while awaiting permission prompt
+        if (!shouldListenRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          setIsAudioConnecting(false);
+          return;
+        }
+
+        audioStreamRef.current = stream;
+        startAudioMeter(stream);
+
+        if (typeof MediaRecorder !== "undefined") {
+          const preferredTypes = [
+            "audio/webm;codecs=opus",
+            "audio/webm",
+            "audio/mp4",
+            "audio/ogg;codecs=opus",
+            "audio/ogg",
+          ];
+          const chosenType = preferredTypes.find((t) => {
+            try { return MediaRecorder.isTypeSupported(t); } catch { return false; }
+          }) || "";
+          mimeTypeRef.current = chosenType || "audio/webm";
+
+          const recorder = chosenType ? new MediaRecorder(stream, { mimeType: chosenType }) : new MediaRecorder(stream);
+          mimeTypeRef.current = recorder.mimeType || mimeTypeRef.current;
+          recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) {
+              audioChunksRef.current.push(e.data);
+            }
+          };
+          recorder.start(250);
+          mediaRecorderRef.current = recorder;
+          streamStarted = true;
+        }
+      } catch (err: any) {
+        console.warn("MediaRecorder / getUserMedia error:", err);
+        if (!srStarted) {
+          shouldListenRef.current = false;
+          setIsListening(false);
+          setIsAudioConnecting(false);
+          if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+            setMicErrorMsg("Microphone access was denied. Please click the lock/camera icon in your browser's address bar and set Microphone to Allow.");
+          } else if (err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError") {
+            setMicErrorMsg("No microphone hardware detected on this device. You can type your answer below or switch to Text mode.");
+          } else {
+            setMicErrorMsg("Microphone could not be accessed: " + (err?.message || String(err)));
+          }
+          return;
+        }
+      }
+    } else if (!srStarted) {
+      shouldListenRef.current = false;
+      setIsListening(false);
+      setIsAudioConnecting(false);
+      setMicErrorMsg("Microphone recording is not supported in this browser. Please open in Chrome/Edge/Safari or type your answer below.");
+      return;
+    }
+
+    if (srStarted || streamStarted) {
+      setIsListening(true);
+    }
+    setIsAudioConnecting(false);
+  };
+
+  const stopListening = async (): Promise<string> => {
     shouldListenRef.current = false;
     setIsListening(false);
     setIsAudioConnecting(false);
-
-    // Stop MediaRecorder and audio stream
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      try {
-        mediaRecorderRef.current.stop();
-        mediaRecorderRef.current.stream?.getTracks().forEach((track: any) => track.stop());
-      } catch (e) {
-        console.warn("Error stopping MediaRecorder:", e);
-      }
-    }
+    cleanupAudioMeter();
 
     // Stop live speech recognition
     if (recognitionRef.current) {
@@ -285,27 +464,76 @@ export default function ScreeningRunner({
       }
     }
 
-    // If input text is still empty but audio was recorded, send to transcribe API
-    if (!inputText.trim() && audioChunksRef.current.length > 0) {
-      try {
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-        const formData = new FormData();
-        formData.append("audio", audioBlob, "recording.webm");
-        const activeQ = campaign.insight_criteria[currentQIndex];
-        formData.append("question", activeQ?.question || "");
-
-        const res = await fetch("/api/screen/transcribe", {
-          method: "POST",
-          body: formData
-        });
-        const data = await res.json();
-        if (data.transcript) {
-          setInputText(data.transcript);
+    // Properly await MediaRecorder.onstop so all audio chunks flush before creating Blob
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      await new Promise<void>((resolve) => {
+        const recorder = mediaRecorderRef.current;
+        const timeout = setTimeout(resolve, 1200);
+        recorder.onstop = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+        try {
+          recorder.stop();
+        } catch {
+          clearTimeout(timeout);
+          resolve();
         }
-      } catch (transcribeErr) {
-        console.warn("Background audio transcription error:", transcribeErr);
+      });
+    }
+
+    if (audioStreamRef.current) {
+      audioStreamRef.current.getTracks().forEach((track) => track.stop());
+      audioStreamRef.current = null;
+    }
+
+    let transcribedText = "";
+    if (audioChunksRef.current.length > 0) {
+      const audioBlob = new Blob(audioChunksRef.current, { type: mimeTypeRef.current || "audio/webm" });
+      if (audioBlob.size > 0) {
+        const objUrl = URL.createObjectURL(audioBlob);
+        setRecordedAudioUrl(objUrl);
+
+        // Save compact audio data URL if small (< 220 KB) so report retains playable audio
+        if (audioBlob.size <= 220 * 1024) {
+          try {
+            const dataUrl = await new Promise<string>((res) => {
+              const reader = new FileReader();
+              reader.onloadend = () => res(typeof reader.result === "string" ? reader.result : "");
+              reader.readAsDataURL(audioBlob);
+            });
+            if (dataUrl) recordedAudioDataUrlRef.current = dataUrl;
+          } catch (_) {}
+        }
+
+        // If live SpeechRecognition captured nothing, try backend /api/screen/transcribe
+        if (!committedTextRef.current.trim() && !inputText.trim()) {
+          try {
+            const formData = new FormData();
+            formData.append("audio", audioBlob, "recording.webm");
+            const activeQ = campaign.insight_criteria[currentQIndex];
+            formData.append("question", activeQ?.question || "");
+
+            const res = await fetch("/api/screen/transcribe", {
+              method: "POST",
+              body: formData
+            });
+            const data = await res.json();
+            if (data.transcript) {
+              transcribedText = data.transcript;
+              committedTextRef.current = data.transcript;
+              setInputText(data.transcript);
+            } else if (data.message) {
+              setSpeechStatusMsg(data.message);
+            }
+          } catch (transcribeErr) {
+            console.warn("Background audio transcription error:", transcribeErr);
+          }
+        }
       }
     }
+
+    return transcribedText;
   };
 
   // Toggle SpeechRecognition
@@ -331,12 +559,13 @@ export default function ScreeningRunner({
         return;
       }
     }
-    // If candidate has explicitly pre-selected modality or link has mode, start interview directly
+    // Start interview directly with chosen modality
     startInterview(candidatePreferredModality);
   };
 
   // Start Stage 2 Conversation
   const startInterview = (selectedMode: "TEXT" | "VOICE") => {
+    modalityRef.current = selectedMode;
     setModality(selectedMode);
     setPhase("INTERVIEW");
     const firstQuestion = campaign.insight_criteria?.[0] || {
@@ -352,12 +581,8 @@ export default function ScreeningRunner({
     setMessages([{ role: "agent", text: intro }]);
     if (selectedMode === "VOICE") {
       setTimeout(() => {
-        speakText(intro.replace(/\*\*/g, ""));
-        // Automatically activate listening after AI speaks prompt if browser allows
-        setTimeout(() => {
-          if (!isListening) toggleListening();
-        }, 1200);
-      }, 200);
+        speakText(intro.replace(/\*\*/g, ""), true);
+      }, 150);
     }
   };
 
@@ -408,26 +633,17 @@ export default function ScreeningRunner({
     }
   };
 
-  // Handle Answer Submission (Listen -> Normalize -> Validate -> Digest)
+  // Handle Answer Submission (Stop mic & flush audio -> Normalize -> Validate -> Digest)
   const handleSendTurn = async () => {
-    // If input text is empty, check if we recorded audio chunks to transcribe
-    let userMessage = inputText.trim();
-    if (!userMessage && audioChunksRef.current.length > 0) {
-      try {
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-        const formData = new FormData();
-        formData.append("audio", audioBlob, "recording.webm");
-        const activeQ = campaign.insight_criteria[currentQIndex];
-        formData.append("question", activeQ?.question || "");
-        const tRes = await fetch("/api/screen/transcribe", { method: "POST", body: formData });
-        const tData = await tRes.json();
-        if (tData.transcript) {
-          userMessage = tData.transcript;
-        }
-      } catch (err) {
-        console.warn("Transcribe on Done error:", err);
-      }
+    if (isProcessing) return;
+
+    // First cleanly stop microphone & flush any buffered MediaRecorder audio
+    let fallbackTranscript = "";
+    if (isListening) {
+      fallbackTranscript = await stopListening();
     }
+
+    let userMessage = (inputText || fallbackTranscript).trim();
 
     // Strip accidental speech recognition echo of system pleasantries
     const cleanedMessage = userMessage
@@ -438,14 +654,24 @@ export default function ScreeningRunner({
       userMessage = cleanedMessage;
     }
 
+    // If audio was recorded cleanly (even in a browser without SpeechRecognition), still let candidate know or submit text
     if (!userMessage) {
-      alert("Please speak or type your answer before clicking Done.");
+      if (recordedAudioDataUrlRef.current || audioChunksRef.current.length > 0) {
+        setMicErrorMsg("Voice audio was recorded, but live speech-to-text returned empty text in this browser. Please type a brief written answer below before clicking Done.");
+      } else {
+        setMicErrorMsg("Please click 'Start Speaking (Mic)' to record your answer or type your answer in the box below before clicking Done.");
+      }
       return;
     }
 
-    if (isProcessing) return;
-    stopListening();
+    committedTextRef.current = "";
     setInputText("");
+    const capturedAudioUrl = recordedAudioDataUrlRef.current;
+    recordedAudioDataUrlRef.current = undefined;
+    if (recordedAudioUrl) {
+      URL.revokeObjectURL(recordedAudioUrl);
+      setRecordedAudioUrl(null);
+    }
     const activeQuestion = campaign.insight_criteria[currentQIndex];
 
     const updatedHistory = [
@@ -486,7 +712,7 @@ export default function ScreeningRunner({
         ]);
         speakText(followUpMsg);
       } else {
-        // Validated & Digested: Record structured note with rubric points
+        // Validated & Digested: Record structured note with rubric points & audio clip if captured
         const newNote: DigestedNote = {
           questionId: activeQuestion.id,
           insightCategory: activeQuestion.insight_category,
@@ -502,7 +728,8 @@ export default function ScreeningRunner({
           pointsAwarded: data.points_awarded ?? activeQuestion.maxPoints ?? 25,
           maxPoints: activeQuestion.maxPoints ?? 25,
           scoringExplanation: data.scoring_explanation,
-          isMandatory: activeQuestion.isMandatory !== false
+          isMandatory: activeQuestion.isMandatory !== false,
+          ...(capturedAudioUrl ? { audioDataUrl: capturedAudioUrl } : {})
         };
         const nextNotes = [...digestedNotes, newNote];
         setDigestedNotes(nextNotes);
@@ -544,6 +771,54 @@ export default function ScreeningRunner({
     setPhase("COMPILING");
     const sessionId = `INTV-${Date.now().toString().slice(-6)}`;
     const nowIso = new Date().toISOString();
+    const currentModality = modalityRef.current.toLowerCase() as "voice" | "text";
+
+    const persistReportLocally = (reportPayload: any) => {
+      if (typeof window === "undefined") return;
+      try {
+        localStorage.setItem(`report_${sessionId}`, JSON.stringify(reportPayload));
+
+        // Maintain local index for Owner Dashboard fallback when running in ephemeral serverless environments
+        const existingSessions = JSON.parse(localStorage.getItem("ai_screening_local_sessions") || "[]");
+        const localSession = {
+          id: sessionId,
+          campaignSlug: campaign.slug,
+          participantName: participantName || "Participant",
+          participantEmail: participantEmail || "",
+          participantRole: participantRole || "",
+          modality: currentModality,
+          status: "COMPLETED",
+          stage1Answers: gatekeeperData,
+          currentQuestionIndex: finalNotes.length,
+          createdAt: nowIso,
+          completedAt: nowIso,
+        };
+        localStorage.setItem(
+          "ai_screening_local_sessions",
+          JSON.stringify([localSession, ...existingSessions.filter((s: any) => s.id !== sessionId)])
+        );
+
+        const existingReports = JSON.parse(localStorage.getItem("ai_screening_local_reports") || "[]");
+        const localReportSummary = {
+          id: `rep_${sessionId}`,
+          sessionId,
+          campaignSlug: campaign.slug,
+          candidateName: participantName || "Participant",
+          overallStatus: reportPayload.verdict_status?.includes("QUALIFIED")
+            ? "QUALIFIED / LOW RISK"
+            : "CONDITIONAL / MODERATE RISK",
+          overallScore: reportPayload.overall_score || reportPayload.pointsPercentage || 85,
+          createdAt: nowIso,
+        };
+        localStorage.setItem(
+          "ai_screening_local_reports",
+          JSON.stringify([localReportSummary, ...existingReports.filter((r: any) => r.sessionId !== sessionId)])
+        );
+      } catch (storageErr) {
+        console.warn("Could not cache report in localStorage:", storageErr);
+      }
+    };
+
     try {
       const res = await fetch("/api/report/generate", {
         method: "POST",
@@ -551,6 +826,7 @@ export default function ScreeningRunner({
         body: JSON.stringify({
           sessionId,
           campaign,
+          modality: currentModality,
           candidateName: participantName || undefined,
           candidateEmail: participantEmail || undefined,
           candidateRole: participantRole || undefined,
@@ -565,9 +841,7 @@ export default function ScreeningRunner({
       });
 
       const report = await res.json();
-      if (typeof window !== "undefined") {
-        localStorage.setItem(`report_${sessionId}`, JSON.stringify(report));
-      }
+      persistReportLocally(report);
 
       setCompletedInterviewId(sessionId);
       setCompletedTimestamp(nowIso);
@@ -971,7 +1245,11 @@ export default function ScreeningRunner({
             <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5">
               <button
                 type="button"
-                onClick={() => setModality("TEXT")}
+                onClick={() => {
+                  if (isListening) stopListening();
+                  modalityRef.current = "TEXT";
+                  setModality("TEXT");
+                }}
                 className={`px-2 py-1 rounded text-[10px] font-semibold flex items-center gap-1 transition-colors ${
                   modality === "TEXT"
                     ? "bg-purple-600/30 text-purple-300 border border-purple-500/40"
@@ -983,7 +1261,10 @@ export default function ScreeningRunner({
               </button>
               <button
                 type="button"
-                onClick={() => setModality("VOICE")}
+                onClick={() => {
+                  modalityRef.current = "VOICE";
+                  setModality("VOICE");
+                }}
                 className={`px-2 py-1 rounded text-[10px] font-semibold flex items-center gap-1 transition-colors ${
                   modality === "VOICE"
                     ? "bg-cyan-600/30 text-cyan-300 border border-cyan-500/40"
@@ -1112,7 +1393,7 @@ export default function ScreeningRunner({
                     ? "Connecting to Microphone..."
                     : isListening
                     ? `Recording Active (${recordingSeconds}s)`
-                    : "Microphone Paused"}
+                    : "Ready to Record Voice"}
                 </span>
                 {isListening && (
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse">
@@ -1121,9 +1402,31 @@ export default function ScreeningRunner({
                 )}
               </div>
               <span className="text-[11px] text-slate-400">
-                Talk your answer; system will type it live below. Click <strong>Done</strong> when finished.
+                Click <strong>Start Speaking (Mic)</strong> to record, then click <strong>Done</strong>.
               </span>
             </div>
+
+            {/* Live Microphone Volume Meter */}
+            {isListening && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] text-cyan-300/80">
+                  <span>{speechStatusMsg || "Microphone active — listening..."}</span>
+                  <span className="font-mono">Signal: {audioLevel}%</span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-75"
+                    style={{ width: `${Math.max(4, audioLevel)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {!isListening && speechStatusMsg && !micErrorMsg && (
+              <div className="text-[11px] text-cyan-300/80 bg-cyan-950/30 border border-cyan-800/40 rounded-lg px-3 py-2">
+                {speechStatusMsg}
+              </div>
+            )}
 
             {/* Error or Help Banner if permission denied */}
             {micErrorMsg && (
@@ -1132,7 +1435,7 @@ export default function ScreeningRunner({
                 <div className="space-y-1">
                   <p>{micErrorMsg}</p>
                   <p className="text-[11px] text-slate-400">
-                    💡 Tip: Click the microphone lock icon in your browser address bar to allow access, or you can type directly into the answer box below.
+                    Tip: Click the lock/mic icon in your browser URL bar to allow Microphone access, or type your answer directly below.
                   </p>
                 </div>
               </div>
@@ -1143,12 +1446,15 @@ export default function ScreeningRunner({
               <div className="text-[11px] uppercase font-bold text-slate-400 flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-cyan-300">
                   <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                  Your Answer (System Typed Live from Speech):
+                  Your Answer (Live Voice Transcript / Editable):
                 </span>
                 {inputText && (
                   <button
                     type="button"
-                    onClick={() => setInputText("")}
+                    onClick={() => {
+                      committedTextRef.current = "";
+                      setInputText("");
+                    }}
                     className="text-[10px] text-slate-500 hover:text-rose-400"
                   >
                     Clear Text
@@ -1158,29 +1464,42 @@ export default function ScreeningRunner({
               <textarea
                 rows={3}
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => {
+                  committedTextRef.current = e.target.value;
+                  setInputText(e.target.value);
+                }}
                 className="w-full bg-transparent text-sm text-white font-medium focus:outline-none resize-none leading-relaxed"
-                placeholder={isListening ? "Listening... start talking and the system will type your answer here..." : "Click 'Start Speaking' or talk into your microphone..."}
+                placeholder={isListening ? "Listening... speak clearly into your microphone..." : "Click 'Start Speaking (Mic)' to record your voice or type here..."}
               />
               <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-800/60">
-                <span>{inputText.trim() ? `${inputText.trim().split(/\s+/).length} words typed` : "Waiting for speech..."}</span>
+                <span>{inputText.trim() ? `${inputText.trim().split(/\s+/).length} words captured` : "Waiting for speech or text..."}</span>
                 <span className="text-slate-400">You can also edit or touch up typed words anytime</span>
               </div>
             </div>
+
+            {/* Playback of Recorded Voice Clip */}
+            {recordedAudioUrl && !isListening && (
+              <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-emerald-300 font-semibold">
+                  ✓ Voice recording captured
+                </span>
+                <audio controls src={recordedAudioUrl} className="h-8 max-w-xs" />
+              </div>
+            )}
 
             {/* Voice Control Buttons */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="button"
                 onClick={toggleListening}
-                className={`px-4 py-2.5 rounded-xl border flex items-center gap-2 text-xs font-semibold transition-all ${
+                className={`px-4 py-2.5 rounded-xl border flex items-center gap-2 text-xs font-semibold transition-all cursor-pointer ${
                   isListening
-                    ? "bg-rose-950/60 border-rose-500 text-rose-300 animate-pulse shadow-md shadow-rose-900/20"
+                    ? "bg-rose-950/60 border-rose-500 text-rose-300 shadow-md shadow-rose-900/20"
                     : "bg-cyan-950/40 border-cyan-600 text-cyan-300 hover:bg-cyan-900/50"
                 }`}
               >
-                {isListening ? <Mic className="w-4 h-4 text-rose-400" /> : <MicOff className="w-4 h-4 text-cyan-400" />}
-                <span>{isListening ? "Pause Microphone" : "Start Speaking (Mic)"}</span>
+                {isListening ? <Mic className="w-4 h-4 text-rose-400 animate-pulse" /> : <MicOff className="w-4 h-4 text-cyan-400" />}
+                <span>{isListening ? "Stop & Save Audio" : "Start Speaking (Mic)"}</span>
               </button>
 
               <button
