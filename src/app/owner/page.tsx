@@ -365,10 +365,10 @@ function OwnerStudioContent() {
             type: gk.type === 'select' ? 'dropdown' : gk.type,
             options: gk.options,
             placeholder: gk.placeholder,
-            required: true,
+            required: gk.required !== undefined ? gk.required : true,
             hardStop: gk.hard_stop ? {
-              operator: gk.type === 'boolean' ? 'equals' : 'not_equals',
-              value: gk.type === 'boolean' ? false : (gk.options?.[0] || ''),
+              operator: gk.hard_stop_operator || (gk.type === 'boolean' ? 'equals' : 'not_equals'),
+              value: gk.hard_stop_value !== undefined ? gk.hard_stop_value : (gk.type === 'boolean' ? false : (gk.options?.[0] || '')),
               disqualificationReason: gk.disqualify_reason || 'Criteria not met.'
             } : undefined
           })),

@@ -67,7 +67,10 @@ function ScreenCampaignContent() {
               type: gk.type === "dropdown" ? "select" : gk.type,
               options: gk.options,
               placeholder: gk.placeholder,
+              required: gk.required !== undefined ? gk.required : true,
               hard_stop: gk.hard_stop !== undefined ? gk.hard_stop : !!gk.hardStop,
+              hard_stop_operator: gk.hard_stop_operator || gk.hardStop?.operator,
+              hard_stop_value: gk.hard_stop_value !== undefined ? gk.hard_stop_value : gk.hardStop?.value,
               disqualify_reason: gk.disqualify_reason || gk.hardStop?.disqualificationReason,
             })),
             insight_criteria: (c.insight_criteria || c.questions || []).map((q: any) => ({

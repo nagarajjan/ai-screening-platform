@@ -1137,6 +1137,26 @@
   ],
   "sessions": [
     {
+      "id": "INTV-758096",
+      "campaignSlug": "talent-ai-adoption-pm",
+      "participantName": "Nagarajan",
+      "participantEmail": "",
+      "participantRole": "",
+      "participantIntake": {
+        "displayName": "Nagarajan",
+        "email": "",
+        "age": "",
+        "country": "",
+        "phone": "+65 90622942",
+        "hidePiiRequested": true
+      },
+      "modality": "voice",
+      "status": "NOT_STARTED",
+      "stage1Answers": {},
+      "currentQuestionIndex": 0,
+      "createdAt": "2026-12-01T08:29:18.170Z"
+    },
+    {
       "id": "sess_voice_test_1795793025331",
       "campaignSlug": "product-design-thinking-survey",
       "participantName": "Taylor Candidate",

@@ -29,8 +29,72 @@ export interface GatekeeperField {
   type: "select" | "multi_select" | "boolean" | "numeric" | "regex_text";
   options?: string[];
   placeholder?: string;
+  required?: boolean;
   hard_stop?: boolean;
+  hard_stop_operator?:
+    | "equals"
+    | "not_equals"
+    | "includes"
+    | "not_includes"
+    | "greater_than"
+    | "less_than"
+    | "matches_regex";
+  hard_stop_value?: any;
   disqualify_reason?: string;
+}
+
+/**
+ * Evaluates whether a Stage 1 Gatekeeper response violates a configured hard-stop rule.
+ * Respects explicit `hard_stop_operator` + `hard_stop_value` (e.g. `equals: true` for emergency triggers)
+ * and falls back safely to `boolean === false` when no explicit rule value is provided.
+ */
+function evaluateGatekeeperHardStop(field: GatekeeperField, val: any): boolean {
+  if (!field.hard_stop) return false;
+  if (val === undefined || val === null || val === "") return false;
+
+  const operator =
+    field.hard_stop_operator ||
+    (field.type === "boolean" ? "equals" : "not_equals");
+
+  const targetValue =
+    field.hard_stop_value !== undefined
+      ? field.hard_stop_value
+      : field.type === "boolean"
+      ? false
+      : undefined;
+
+  if (targetValue === undefined) return false;
+
+  switch (operator) {
+    case "equals":
+      return val === targetValue;
+    case "not_equals":
+      return val !== targetValue;
+    case "less_than": {
+      const n = Number(val);
+      return !Number.isNaN(n) && n < Number(targetValue);
+    }
+    case "greater_than": {
+      const n = Number(val);
+      return !Number.isNaN(n) && n > Number(targetValue);
+    }
+    case "includes":
+      return Array.isArray(val)
+        ? val.includes(targetValue)
+        : String(val).toLowerCase().includes(String(targetValue).toLowerCase());
+    case "not_includes":
+      return Array.isArray(val)
+        ? !val.includes(targetValue)
+        : !String(val).toLowerCase().includes(String(targetValue).toLowerCase());
+    case "matches_regex":
+      try {
+        return new RegExp(String(targetValue)).test(String(val));
+      } catch {
+        return false;
+      }
+    default:
+      return false;
+  }
 }
 
 export interface InsightQuestion {
@@ -129,6 +193,7 @@ export default function ScreeningRunner({
   const [completedTimestamp, setCompletedTimestamp] = useState<string>("");
   const [gatekeeperData, setGatekeeperData] = useState<Record<string, any>>({});
   const [disqualifyReason, setDisqualifyReason] = useState<string>("");
+  const [gatekeeperError, setGatekeeperError] = useState<string>("");
   const [tosAccepted, setTosAccepted] = useState(false);
 
   // Participant PII Intake & Anonymization State (Top of Survey / Questionnaire)
@@ -235,7 +300,9 @@ export default function ScreeningRunner({
   const speakText = (text: string, forceVoice = false) => {
     if ((!forceVoice && modalityRef.current !== "VOICE") || typeof window === "undefined" || !window.speechSynthesis) return;
     try {
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.rate = 1.02;
       window.speechSynthesis.speak(utterance);
@@ -588,10 +655,25 @@ export default function ScreeningRunner({
   // Stage 1 Validation & Session State Tracking (IN_PROGRESS or DISQUALIFIED)
   const handleGatekeeperSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setGatekeeperError("");
+
+    for (const field of campaign.stage_1_gatekeeper || []) {
+      const val = gatekeeperData[field.id];
+      const isMissing =
+        val === undefined ||
+        val === null ||
+        val === "" ||
+        (Array.isArray(val) && val.length === 0);
+      if (isMissing && (field.required !== false || field.hard_stop)) {
+        setGatekeeperError(`Please answer "${field.label}" before continuing.`);
+        return;
+      }
+    }
+
     let hardStopReason: string | null = null;
     for (const field of campaign.stage_1_gatekeeper || []) {
       const val = gatekeeperData[field.id];
-      if (field.hard_stop && field.type === "boolean" && val === false) {
+      if (evaluateGatekeeperHardStop(field, val)) {
         hardStopReason =
           field.disqualify_reason ||
           "Your profile does not match the mandatory eligibility criteria for this screening.";
@@ -610,35 +692,36 @@ export default function ScreeningRunner({
       hidePiiRequested,
     };
 
-    try {
-      await fetch("/api/screen/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: sessionIdRef.current,
-          campaignSlug: campaign.slug,
-          participantName: intakeName || participantName || "Participant",
-          participantEmail: intakeEmail || participantEmail || "",
-          participantRole: participantRole || "",
-          participantIntake: intakePayload,
-          modality: candidatePreferredModality.toLowerCase(),
-          stage1Answers: gatekeeperData,
-          disqualified: Boolean(hardStopReason),
-          disqualificationReason: hardStopReason || undefined,
-        }),
-      });
-    } catch (sessErr) {
+    // Persist session state without blocking the synchronous mobile tap gesture for voice TTS
+    const persistSessionPromise = fetch("/api/screen/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: sessionIdRef.current,
+        campaignSlug: campaign.slug,
+        participantName: intakeName || participantName || "Participant",
+        participantEmail: intakeEmail || participantEmail || "",
+        participantRole: participantRole || "",
+        participantIntake: intakePayload,
+        modality: candidatePreferredModality.toLowerCase(),
+        stage1Answers: gatekeeperData,
+        disqualified: Boolean(hardStopReason),
+        disqualificationReason: hardStopReason || undefined,
+      }),
+    }).catch((sessErr) => {
       console.warn("Could not update session status:", sessErr);
-    }
+    });
 
     if (hardStopReason) {
+      await persistSessionPromise;
       setDisqualifyReason(hardStopReason);
       setPhase("DISQUALIFIED");
       return;
     }
 
-    // Start interview directly with chosen modality
+    // Start interview synchronously inside the user tap so mobile browsers allow voice TTS playback
     startInterview(candidatePreferredModality);
+    void persistSessionPromise;
   };
 
   // Start Stage 2 Conversation
@@ -658,9 +741,7 @@ export default function ScreeningRunner({
     const intro = `${greetingPrefix}${campaign.agent_persona.greeting}\n\nLet's begin with **${firstQuestion.insight_category}**: ${firstQuestion.question}`;
     setMessages([{ role: "agent", text: intro }]);
     if (selectedMode === "VOICE") {
-      setTimeout(() => {
-        speakText(intro.replace(/\*\*/g, ""), true);
-      }, 150);
+      speakText(intro.replace(/\*\*/g, ""), true);
     }
   };
 
@@ -1348,6 +1429,13 @@ export default function ScreeningRunner({
             I consent to participating in this AI screening assessment and agree to structured diagnostic evaluation.
           </label>
         </div>
+
+        {gatekeeperError && (
+          <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{gatekeeperError}</span>
+          </div>
+        )}
 
         <button
           type="submit"
