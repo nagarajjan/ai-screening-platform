@@ -251,6 +251,8 @@ export default function ScreeningRunner({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const srRestartCountRef = useRef<number>(0);
+  const speechSessionGenRef = useRef<number>(0);
+  const isSubmittingTurnRef = useRef<boolean>(false);
   const [digestedNotes, setDigestedNotes] = useState<DigestedNote[]>([]);
   const [showNotesSidebar, setShowNotesSidebar] = useState(true);
 
@@ -364,127 +366,140 @@ export default function ScreeningRunner({
       return false;
     }
 
-    try {
-      if (recognitionRef.current) {
-        try { recognitionRef.current.abort(); } catch (_) {}
-      }
-      const recognition = new SpeechRecognition();
-      recognition.lang = "en-US";
-      recognition.interimResults = true;
-      // continuous=true on Android Chrome is unreliable; single-utterance mode + auto-restart onend works cleanly
-      recognition.continuous = !isMobileDevice;
+    const myGen = ++speechSessionGenRef.current;
 
-      let cycleUncommitted = "";
-
-      recognition.onresult = (event: any) => {
-        srRestartCountRef.current = 0;
-
-        if (isMobileDevice) {
-          // Non-continuous mobile cycle returns cumulative results[0..n] for the current utterance
-          let cycleFinal = "";
-          let cycleInterim = "";
-          for (let i = 0; i < event.results.length; i++) {
-            const phrase = event.results[i][0]?.transcript || "";
-            if (event.results[i].isFinal) {
-              cycleFinal += (cycleFinal ? " " : "") + phrase.trim();
-            } else {
-              cycleInterim += (cycleInterim ? " " : "") + phrase.trim();
-            }
-          }
-          cycleUncommitted = [cycleFinal, cycleInterim].filter(Boolean).join(" ").trim();
-          const preview = [committedTextRef.current.trim(), cycleUncommitted]
-            .filter(Boolean)
-            .join(" ");
-          latestTranscriptRef.current = preview;
-          setInputText(preview);
-        } else {
-          let newlyFinal = "";
-          let interim = "";
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            const phrase = event.results[i][0]?.transcript || "";
-            if (event.results[i].isFinal) {
-              newlyFinal += phrase;
-            } else {
-              interim += phrase;
-            }
-          }
-          if (newlyFinal) {
-            const base = committedTextRef.current.trim();
-            committedTextRef.current = base ? `${base} ${newlyFinal.trim()}` : newlyFinal.trim();
-            cycleUncommitted = "";
-          } else {
-            cycleUncommitted = interim.trim();
-          }
-          const preview = [committedTextRef.current.trim(), cycleUncommitted]
-            .filter(Boolean)
-            .join(" ");
-          latestTranscriptRef.current = preview;
-          setInputText(preview);
+    const launchCycle = (): boolean => {
+      if (myGen !== speechSessionGenRef.current || !shouldListenRef.current) return false;
+      try {
+        if (recognitionRef.current) {
+          try {
+            recognitionRef.current.onresult = null;
+            recognitionRef.current.onerror = null;
+            recognitionRef.current.onend = null;
+            recognitionRef.current.abort();
+          } catch (_) {}
         }
-      };
+        const recognition = new SpeechRecognition();
+        recognition.lang = "en-US";
+        recognition.interimResults = true;
+        // continuous=true on Android Chrome is unreliable; single-utterance mode + fresh instance restart works cleanly
+        recognition.continuous = !isMobileDevice;
 
-      recognition.onerror = (e: any) => {
-        const errCode = e?.error || "unknown";
-        console.warn("Live speech recognizer warning:", errCode);
-        if (errCode === "no-speech" || errCode === "aborted") {
-          return;
-        }
-        if (errCode === "not-allowed" || errCode === "service-not-allowed") {
-          setMicErrorMsg("Microphone or speech recognition permission was denied by the browser. Click the site lock icon in the address bar to Allow Microphone.");
-          shouldListenRef.current = false;
-          setIsListening(false);
-        } else if (errCode === "audio-capture") {
-          // On some devices holding MediaRecorder stream blocks SpeechRecognition; release MediaRecorder cleanly
-          if (audioStreamRef.current) {
-            try {
-              if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-                mediaRecorderRef.current.stop();
+        let cycleUncommitted = "";
+
+        recognition.onresult = (event: any) => {
+          if (myGen !== speechSessionGenRef.current) return;
+          srRestartCountRef.current = 0;
+
+          if (isMobileDevice) {
+            let cycleFinal = "";
+            let cycleInterim = "";
+            for (let i = 0; i < event.results.length; i++) {
+              const phrase = event.results[i][0]?.transcript || "";
+              if (event.results[i].isFinal) {
+                cycleFinal += (cycleFinal ? " " : "") + phrase.trim();
+              } else {
+                cycleInterim += (cycleInterim ? " " : "") + phrase.trim();
               }
-              audioStreamRef.current.getTracks().forEach((t) => t.stop());
-              audioStreamRef.current = null;
-              cleanupAudioMeter();
-            } catch (_) {}
+            }
+            cycleUncommitted = [cycleFinal, cycleInterim].filter(Boolean).join(" ").trim();
+            const preview = [committedTextRef.current.trim(), cycleUncommitted]
+              .filter(Boolean)
+              .join(" ");
+            latestTranscriptRef.current = preview;
+            setInputText(preview);
+          } else {
+            let newlyFinal = "";
+            let interim = "";
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const phrase = event.results[i][0]?.transcript || "";
+              if (event.results[i].isFinal) {
+                newlyFinal += phrase;
+              } else {
+                interim += phrase;
+              }
+            }
+            if (newlyFinal) {
+              const base = committedTextRef.current.trim();
+              committedTextRef.current = base ? `${base} ${newlyFinal.trim()}` : newlyFinal.trim();
+              cycleUncommitted = "";
+            } else {
+              cycleUncommitted = interim.trim();
+            }
+            const preview = [committedTextRef.current.trim(), cycleUncommitted]
+              .filter(Boolean)
+              .join(" ");
+            latestTranscriptRef.current = preview;
+            setInputText(preview);
           }
-          setSpeechStatusMsg("Switched to direct Speech-to-Text mode for microphone compatibility.");
-        } else if (errCode === "network") {
-          setSpeechStatusMsg("Browser speech-to-text network service interrupted; please check connectivity or type below.");
-        }
-      };
+        };
 
-      recognition.onend = () => {
-        // Promote any spoken interim/final utterance from the finished cycle before restarting
-        if (cycleUncommitted) {
-          const base = committedTextRef.current.trim();
-          committedTextRef.current = base ? `${base} ${cycleUncommitted}` : cycleUncommitted;
-          latestTranscriptRef.current = committedTextRef.current;
-          setInputText(committedTextRef.current);
-          cycleUncommitted = "";
-        }
-
-        if (shouldListenRef.current && srRestartCountRef.current < 25) {
-          srRestartCountRef.current += 1;
-          setTimeout(() => {
-            if (shouldListenRef.current) {
+        recognition.onerror = (e: any) => {
+          if (myGen !== speechSessionGenRef.current) return;
+          const errCode = e?.error || "unknown";
+          console.warn("Live speech recognizer warning:", errCode);
+          if (errCode === "no-speech" || errCode === "aborted") {
+            return;
+          }
+          if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+            setMicErrorMsg("Microphone or speech recognition permission was denied by the browser. Click the site lock icon in the address bar to Allow Microphone.");
+            shouldListenRef.current = false;
+            setIsListening(false);
+          } else if (errCode === "audio-capture") {
+            if (audioStreamRef.current) {
               try {
-                recognition.start();
+                if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+                  mediaRecorderRef.current.stop();
+                }
+                audioStreamRef.current.getTracks().forEach((t) => t.stop());
+                audioStreamRef.current = null;
+                cleanupAudioMeter();
               } catch (_) {}
             }
-          }, isMobileDevice ? 120 : 150);
-        }
-      };
+            setSpeechStatusMsg("Switched to direct Speech-to-Text mode for microphone compatibility.");
+          } else if (errCode === "network") {
+            setSpeechStatusMsg("Browser speech-to-text network service interrupted; please check connectivity or type below.");
+          }
+        };
 
-      recognitionRef.current = recognition;
-      recognition.start();
+        recognition.onend = () => {
+          if (myGen !== speechSessionGenRef.current) return;
+          if (cycleUncommitted) {
+            const base = committedTextRef.current.trim();
+            committedTextRef.current = base ? `${base} ${cycleUncommitted}` : cycleUncommitted;
+            latestTranscriptRef.current = committedTextRef.current;
+            setInputText(committedTextRef.current);
+            cycleUncommitted = "";
+          }
+
+          if (shouldListenRef.current && srRestartCountRef.current < 25) {
+            srRestartCountRef.current += 1;
+            setTimeout(() => {
+              if (myGen === speechSessionGenRef.current && shouldListenRef.current) {
+                launchCycle();
+              }
+            }, isMobileDevice ? 120 : 150);
+          }
+        };
+
+        recognitionRef.current = recognition;
+        recognition.start();
+        return true;
+      } catch (srErr) {
+        console.warn("Live Web Speech init error:", srErr);
+        return false;
+      }
+    };
+
+    const started = launchCycle();
+    if (started) {
       setSpeechStatusMsg(
         isMobileDevice
           ? "Live mobile voice-to-text active — speak naturally, then tap Done."
           : "Live voice-to-text listening active — speak naturally."
       );
-      return true;
-    } catch (srErr) {
-      console.warn("Live Web Speech init error:", srErr);
-      return false;
     }
+    return started;
   };
 
   // Resilient Audio Listener: Exclusive SpeechRecognition on mobile (avoids Android mic lock conflict); Dual-pipeline on desktop
@@ -611,12 +626,24 @@ export default function ScreeningRunner({
 
     // Stop live speech recognition and allow a brief flush window for final mobile utterances
     if (recognitionRef.current) {
+      const activeRec = recognitionRef.current;
       try {
-        recognitionRef.current.stop();
+        activeRec.stop();
         await new Promise((r) => setTimeout(r, 220));
       } catch (e) {
         console.warn("Error stopping recognition:", e);
       }
+      // Invalidate session generation & detach handlers so late SpeechRecognition callbacks cannot leak into next question
+      speechSessionGenRef.current += 1;
+      try {
+        activeRec.onresult = null;
+        activeRec.onerror = null;
+        activeRec.onend = null;
+        activeRec.abort();
+      } catch (_) {}
+      recognitionRef.current = null;
+    } else {
+      speechSessionGenRef.current += 1;
     }
 
     // Properly await MediaRecorder.onstop so all audio chunks flush before creating Blob
@@ -798,196 +825,223 @@ export default function ScreeningRunner({
 
   // Handle Skipping an Optional Question
   const handleSkipQuestion = async () => {
-    const activeQuestion = campaign.insight_criteria[currentQIndex];
-    if (activeQuestion.isMandatory !== false) return; // Cannot skip mandatory question
+    if (isProcessing || isSubmittingTurnRef.current) return;
+    isSubmittingTurnRef.current = true;
+    speechSessionGenRef.current += 1;
+    try {
+      const activeQuestion = campaign.insight_criteria[currentQIndex];
+      if (activeQuestion.isMandatory !== false) return; // Cannot skip mandatory question
 
-    const skippedNote: DigestedNote = {
-      questionId: activeQuestion.id,
-      insightCategory: activeQuestion.insight_category,
-      questionText: activeQuestion.question,
-      rawInput: "[Question Skipped by Participant]",
-      normalizedInput: "[Question Skipped by Participant]",
-      appliedCorrections: [],
-      digestedSummary: "Participant chose to skip this optional question.",
-      extractedEntities: [],
-      sentimentFlag: "NEUTRAL",
-      matchedPositiveSignals: [],
-      matchedNegativeSignals: [],
-      pointsAwarded: 0,
-      maxPoints: activeQuestion.maxPoints || 25,
-      scoringExplanation: "Optional question was skipped; 0 points recorded.",
-      isMandatory: false
-    };
+      const skippedNote: DigestedNote = {
+        questionId: activeQuestion.id,
+        insightCategory: activeQuestion.insight_category,
+        questionText: activeQuestion.question,
+        rawInput: "[Question Skipped by Participant]",
+        normalizedInput: "[Question Skipped by Participant]",
+        appliedCorrections: [],
+        digestedSummary: "Participant chose to skip this optional question.",
+        extractedEntities: [],
+        sentimentFlag: "NEUTRAL",
+        matchedPositiveSignals: [],
+        matchedNegativeSignals: [],
+        pointsAwarded: 0,
+        maxPoints: activeQuestion.maxPoints || 25,
+        scoringExplanation: "Optional question was skipped; 0 points recorded.",
+        isMandatory: false
+      };
 
-    const nextNotes = [...digestedNotes, skippedNote];
-    setDigestedNotes(nextNotes);
+      const nextNotes = [
+        ...digestedNotes.filter((n) => n.questionId !== skippedNote.questionId),
+        skippedNote,
+      ];
+      setDigestedNotes(nextNotes);
+      committedTextRef.current = "";
+      latestTranscriptRef.current = "";
+      setInputText("");
+      setCommentsText("");
+      audioChunksRef.current = [];
+      recordedAudioDataUrlRef.current = undefined;
 
-    const nextIndex = currentQIndex + 1;
-    if (nextIndex < campaign.insight_criteria.length) {
-      const nextQ = campaign.insight_criteria[nextIndex];
-      const nextQuestionMsg = `Question ${nextIndex + 1} of ${campaign.insight_criteria.length}:\n\n**${nextQ.insight_category}**\n${nextQ.question}`;
-      setCurrentQIndex(nextIndex);
-      setMessages((prev) => [
-        ...prev,
-        { role: "agent", text: nextQuestionMsg, badge: `Question ${nextIndex + 1}` },
-      ]);
-      speakText(nextQ.question);
-    } else {
-      const closingMsg = `You have completed all screening questions. Compiling your executive report now...`;
-      setMessages((prev) => [
-        ...prev,
-        { role: "agent", text: closingMsg, badge: "Completed" },
-      ]);
-      speakText(closingMsg);
-      await compileAndRedirect(nextNotes);
+      const nextIndex = currentQIndex + 1;
+      if (nextIndex < campaign.insight_criteria.length) {
+        const nextQ = campaign.insight_criteria[nextIndex];
+        const nextQuestionMsg = `Question ${nextIndex + 1} of ${campaign.insight_criteria.length}:\n\n**${nextQ.insight_category}**\n${nextQ.question}`;
+        setCurrentQIndex(nextIndex);
+        setMessages((prev) => [
+          ...prev,
+          { role: "agent", text: nextQuestionMsg, badge: `Question ${nextIndex + 1}` },
+        ]);
+        speakText(nextQ.question);
+      } else {
+        const closingMsg = `You have completed all screening questions. Compiling your executive report now...`;
+        setMessages((prev) => [
+          ...prev,
+          { role: "agent", text: closingMsg, badge: "Completed" },
+        ]);
+        speakText(closingMsg);
+        await compileAndRedirect(nextNotes);
+      }
+    } finally {
+      isSubmittingTurnRef.current = false;
     }
   };
 
   // Handle Answer Submission (Stop mic & flush audio -> Normalize -> Validate -> Digest)
   const handleSendTurn = async () => {
-    if (isProcessing) return;
-
-    // First cleanly stop microphone & flush any buffered MediaRecorder audio
-    let fallbackTranscript = "";
-    if (isListening) {
-      fallbackTranscript = await stopListening();
-    }
-
-    let userMessage = (
-      inputText ||
-      latestTranscriptRef.current ||
-      committedTextRef.current ||
-      fallbackTranscript
-    ).trim();
-
-    // Strip accidental speech recognition echo of system pleasantries
-    const cleanedMessage = userMessage
-      .replace(/^(understood[.,!]?\s*)?(thank you for (detailing|sharing|noting|clarifying)[^.!?]*[.!?]\s*)/i, "")
-      .replace(/^(i have captured your key points[^.!?]*[.!?]\s*)/i, "")
-      .trim();
-    if (cleanedMessage) {
-      userMessage = cleanedMessage;
-    }
-
-    // If audio was recorded cleanly (even in a browser without SpeechRecognition), still let candidate know or submit text
-    if (!userMessage) {
-      if (recordedAudioDataUrlRef.current || audioChunksRef.current.length > 0) {
-        setMicErrorMsg("Voice audio was recorded, but live speech-to-text returned empty text in this browser. Please type a brief written answer below before clicking Done.");
-      } else {
-        setMicErrorMsg("Please click 'Start Speaking (Mic)' to record your answer or type your answer in the box below before clicking Done.");
-      }
-      return;
-    }
-
-    committedTextRef.current = "";
-    latestTranscriptRef.current = "";
-    const turnComments = commentsText.trim();
-    setInputText("");
-    setCommentsText("");
-    const capturedAudioUrl = recordedAudioDataUrlRef.current;
-    recordedAudioDataUrlRef.current = undefined;
-    if (recordedAudioUrl) {
-      URL.revokeObjectURL(recordedAudioUrl);
-      setRecordedAudioUrl(null);
-    }
-    const activeQuestion = campaign.insight_criteria[currentQIndex];
-
-    const updatedHistory = [
-      ...messages,
-      { role: "user" as const, text: turnComments ? `${userMessage}\n\n[Comments: ${turnComments}]` : userMessage },
-    ];
-    setMessages(updatedHistory);
-    setIsProcessing(true);
-
+    if (isProcessing || isSubmittingTurnRef.current) return;
+    isSubmittingTurnRef.current = true;
     try {
-      const res = await fetch("/api/screen/turn", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          domainCategory: campaign.domain_category,
-          audienceType: campaign.audience_type,
-          objective: campaign.objective,
-          agentPersona: campaign.agent_persona,
-          question: activeQuestion,
-          sessionId: sessionIdRef.current,
-          questionIndex: currentQIndex,
-          userInput: turnComments ? `${userMessage} (Additional Comments: ${turnComments})` : userMessage,
-          asrNormalizationMap: campaign.asr_normalization_map,
-          assignedModelId: campaign.assigned_model_id,
-          ollamaModelTag: campaign.ollama_model_tag,
-          ollamaBaseUrl: campaign.ollama_base_url,
-          priorHistory: updatedHistory,
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!data.is_valid) {
-        // Stay on same question and ask targeted follow-up
-        const followUpMsg = data.assistant_reply || data.aiResponseText || "Could you provide a few more details on that point?";
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: "agent",
-            text: followUpMsg,
-            badge: "Clarification Requested",
-          },
-        ]);
-        speakText(followUpMsg);
+      // First cleanly stop microphone & flush any buffered MediaRecorder audio
+      let fallbackTranscript = "";
+      if (isListening) {
+        fallbackTranscript = await stopListening();
       } else {
-        // Validated & Digested: Record structured note with rubric points & audio clip if captured
-        const newNote: DigestedNote = {
-          questionId: activeQuestion.id,
-          insightCategory: activeQuestion.insight_category,
-          questionText: activeQuestion.question,
-          rawInput: userMessage,
-          normalizedInput: data.normalizedInput || userMessage,
-          appliedCorrections: data.appliedCorrections || [],
-          digestedSummary: data.digested_summary || "Validated response recorded.",
-          extractedEntities: data.extracted_entities || [],
-          sentimentFlag: data.sentiment_flag || "POSITIVE",
-          matchedPositiveSignals: data.matched_positive_signals || [],
-          matchedNegativeSignals: data.matched_negative_signals || [],
-          pointsAwarded: data.points_awarded ?? activeQuestion.maxPoints ?? 25,
-          maxPoints: activeQuestion.maxPoints ?? 25,
-          scoringExplanation: data.scoring_explanation,
-          isMandatory: activeQuestion.isMandatory !== false,
-          ...(turnComments ? { candidateComments: turnComments } : {}),
-          ...(capturedAudioUrl ? { audioDataUrl: capturedAudioUrl } : {})
-        };
-        const nextNotes = [...digestedNotes, newNote];
-        setDigestedNotes(nextNotes);
+        speechSessionGenRef.current += 1;
+      }
 
-        const nextIndex = currentQIndex + 1;
-        if (nextIndex < campaign.insight_criteria.length) {
-          const nextQ = campaign.insight_criteria[nextIndex];
-          const nextQuestionMsg = `Question ${nextIndex + 1} of ${campaign.insight_criteria.length}:\n\n**${nextQ.insight_category}**\n${nextQ.question}`;
-          setCurrentQIndex(nextIndex);
+      let userMessage = (
+        inputText ||
+        latestTranscriptRef.current ||
+        committedTextRef.current ||
+        fallbackTranscript
+      ).trim();
+
+      // Strip accidental speech recognition echo of system pleasantries
+      const cleanedMessage = userMessage
+        .replace(/^(understood[.,!]?\s*)?(thank you for (detailing|sharing|noting|clarifying)[^.!?]*[.!?]\s*)/i, "")
+        .replace(/^(i have captured your key points[^.!?]*[.!?]\s*)/i, "")
+        .trim();
+      if (cleanedMessage) {
+        userMessage = cleanedMessage;
+      }
+
+      // If audio was recorded cleanly (even in a browser without SpeechRecognition), still let candidate know or submit text
+      if (!userMessage) {
+        if (recordedAudioDataUrlRef.current || audioChunksRef.current.length > 0) {
+          setMicErrorMsg("Voice audio was recorded, but live speech-to-text returned empty text in this browser. Please type a brief written answer below before clicking Done.");
+        } else {
+          setMicErrorMsg("Please click 'Start Speaking (Mic)' to record your answer or type your answer in the box below before clicking Done.");
+        }
+        return;
+      }
+
+      speechSessionGenRef.current += 1;
+      committedTextRef.current = "";
+      latestTranscriptRef.current = "";
+      audioChunksRef.current = [];
+      const turnComments = commentsText.trim();
+      setInputText("");
+      setCommentsText("");
+      const capturedAudioUrl = recordedAudioDataUrlRef.current;
+      recordedAudioDataUrlRef.current = undefined;
+      if (recordedAudioUrl) {
+        URL.revokeObjectURL(recordedAudioUrl);
+        setRecordedAudioUrl(null);
+      }
+      const activeQuestion = campaign.insight_criteria[currentQIndex];
+
+      const updatedHistory = [
+        ...messages,
+        { role: "user" as const, text: turnComments ? `${userMessage}\n\n[Comments: ${turnComments}]` : userMessage },
+      ];
+      setMessages(updatedHistory);
+      setIsProcessing(true);
+
+      try {
+        const res = await fetch("/api/screen/turn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            domainCategory: campaign.domain_category,
+            audienceType: campaign.audience_type,
+            objective: campaign.objective,
+            agentPersona: campaign.agent_persona,
+            question: activeQuestion,
+            sessionId: sessionIdRef.current,
+            questionIndex: currentQIndex,
+            userInput: turnComments ? `${userMessage} (Additional Comments: ${turnComments})` : userMessage,
+            asrNormalizationMap: campaign.asr_normalization_map,
+            assignedModelId: campaign.assigned_model_id,
+            ollamaModelTag: campaign.ollama_model_tag,
+            ollamaBaseUrl: campaign.ollama_base_url,
+            priorHistory: updatedHistory,
+          }),
+        });
+
+        const data = await res.json();
+
+        if (!data.is_valid) {
+          // Stay on same question and ask targeted follow-up
+          const followUpMsg = data.assistant_reply || data.aiResponseText || "Could you provide a few more details on that point?";
           setMessages((prev) => [
             ...prev,
             {
               role: "agent",
-              text: nextQuestionMsg,
-              badge: `Question ${nextIndex + 1}`,
+              text: followUpMsg,
+              badge: "Clarification Requested",
             },
           ]);
-          // Speak ONLY the question text clearly
-          speakText(nextQ.question);
+          speakText(followUpMsg);
         } else {
-          // Final Question Completed -> Compile Report
-          const closingMsg = `You have completed all screening questions. Compiling your executive report now...`;
-          setMessages((prev) => [
-            ...prev,
-            { role: "agent", text: closingMsg, badge: "Completed" },
-          ]);
-          speakText(closingMsg);
-          await compileAndRedirect(nextNotes);
+          // Validated & Digested: Replace any existing note for this questionId so questions never duplicate
+          const newNote: DigestedNote = {
+            questionId: activeQuestion.id,
+            insightCategory: activeQuestion.insight_category,
+            questionText: activeQuestion.question,
+            rawInput: userMessage,
+            normalizedInput: data.normalizedInput || userMessage,
+            appliedCorrections: data.appliedCorrections || [],
+            digestedSummary: data.digested_summary || "Validated response recorded.",
+            extractedEntities: data.extracted_entities || [],
+            sentimentFlag: data.sentiment_flag || "POSITIVE",
+            matchedPositiveSignals: data.matched_positive_signals || [],
+            matchedNegativeSignals: data.matched_negative_signals || [],
+            pointsAwarded: data.points_awarded ?? activeQuestion.maxPoints ?? 25,
+            maxPoints: activeQuestion.maxPoints ?? 25,
+            scoringExplanation: data.scoring_explanation,
+            isMandatory: activeQuestion.isMandatory !== false,
+            ...(turnComments ? { candidateComments: turnComments } : {}),
+            ...(capturedAudioUrl ? { audioDataUrl: capturedAudioUrl } : {})
+          };
+          const nextNotes = [
+            ...digestedNotes.filter((n) => n.questionId !== newNote.questionId),
+            newNote,
+          ];
+          setDigestedNotes(nextNotes);
+
+          const nextIndex = currentQIndex + 1;
+          if (nextIndex < campaign.insight_criteria.length) {
+            const nextQ = campaign.insight_criteria[nextIndex];
+            const nextQuestionMsg = `Question ${nextIndex + 1} of ${campaign.insight_criteria.length}:\n\n**${nextQ.insight_category}**\n${nextQ.question}`;
+            setCurrentQIndex(nextIndex);
+            setMessages((prev) => [
+              ...prev,
+              {
+                role: "agent",
+                text: nextQuestionMsg,
+                badge: `Question ${nextIndex + 1}`,
+              },
+            ]);
+            // Speak ONLY the question text clearly
+            speakText(nextQ.question);
+          } else {
+            // Final Question Completed -> Compile Report
+            const closingMsg = `You have completed all screening questions. Compiling your executive report now...`;
+            setMessages((prev) => [
+              ...prev,
+              { role: "agent", text: closingMsg, badge: "Completed" },
+            ]);
+            speakText(closingMsg);
+            await compileAndRedirect(nextNotes);
+          }
         }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsProcessing(false);
       }
-    } catch (err) {
-      console.error(err);
     } finally {
-      setIsProcessing(false);
+      isSubmittingTurnRef.current = false;
     }
   };
 
@@ -1949,7 +2003,11 @@ export default function ScreeningRunner({
                 placeholder="Type your answer..."
                 className="flex-1 p-3 bg-slate-900 border border-slate-800 rounded-xl text-xs sm:text-sm text-white focus:outline-none focus:border-indigo-500"
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => {
+                  committedTextRef.current = e.target.value;
+                  latestTranscriptRef.current = e.target.value;
+                  setInputText(e.target.value);
+                }}
                 onKeyDown={(e) => e.key === "Enter" && handleSendTurn()}
               />
               <button

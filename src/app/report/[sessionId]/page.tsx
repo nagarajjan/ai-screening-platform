@@ -107,12 +107,28 @@ interface ReportPayload {
   strategic_options: Array<{
     option_label: string;
     fit_tag: string;
+    priority?: string;
+    timeline?: string;
+    owner?: string;
+    trade_offs?: string;
+    expected_outcome_kpi?: string;
+    dimension_impacts?: Array<{
+      dimension: string;
+      currentValue: string;
+      targetValue: string;
+      segmentFocus?: string;
+    }>;
     rationale: string;
     recommended_actions: string[];
   }>;
   progressive_roadmap: Array<{
     phase: string;
     timeframe: string;
+    owner?: string;
+    focus_dimensions?: string[];
+    focusDimensions?: string[];
+    target_kpi?: string;
+    targetKpi?: string;
     objectives: string[];
   }>;
   annotatedTranscript: Array<{
@@ -380,14 +396,15 @@ ${(report.category_insights || []).map((c) => `### ${c.category} (${c.score}/100
 ${c.digested_narrative}
 Metrics: ${c.key_entities_and_metrics?.join(", ")}`).join("\n\n")}
 
-## Strategic Recommendations
-${(report.strategic_options || []).map((o) => `### ${o.option_label} (${o.fit_tag})
-${o.rationale}
+## Strategic Recommendations (Timelines & Dimension Targets)
+${(report.strategic_options || []).map((o) => `### ${o.option_label} (${o.fit_tag}${o.priority ? ` • ${o.priority}` : ""})
+- **Timeline:** ${o.timeline || "TBD"} | **Owner:** ${o.owner || "Admin / Strategy Lead"}
+${o.expected_outcome_kpi ? `- **Expected Outcome / KPI:** ${o.expected_outcome_kpi}\n` : ""}${o.trade_offs ? `- **Trade-offs:** ${o.trade_offs}\n` : ""}${o.dimension_impacts?.length ? `- **Dimension Targets:**\n${o.dimension_impacts.map((d) => `  - ${d.dimension}: ${d.currentValue} -> ${d.targetValue}${d.segmentFocus ? ` (${d.segmentFocus})` : ""}`).join("\n")}\n` : ""}- **Rationale:** ${o.rationale}
 ${o.recommended_actions?.map((a) => `* ${a}`).join("\n")}`).join("\n\n")}
 
 ## Progressive Roadmap
 ${(report.progressive_roadmap || []).map((r) => `### ${r.phase} (${r.timeframe})
-${r.objectives?.map((obj) => `* ${obj}`).join("\n")}`).join("\n\n")}
+${r.owner ? `- **Owner:** ${r.owner}\n` : ""}${(r.target_kpi || r.targetKpi) ? `- **Target KPI:** ${r.target_kpi || r.targetKpi}\n` : ""}${(r.focus_dimensions || r.focusDimensions)?.length ? `- **Focus Dimensions:** ${(r.focus_dimensions || r.focusDimensions)?.join(", ")}\n` : ""}${r.objectives?.map((obj) => `* ${obj}`).join("\n")}`).join("\n\n")}
 
 ## Transcript
 ${(report.annotatedTranscript || []).map((t) => `### Turn ${t.turnIndex}: ${t.questionText}
@@ -1291,58 +1308,150 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
 
         {/* SECTION 4: Strategic Recommendations & Progressive Roadmap */}
         <section className="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border border-slate-800">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1.5">
-              <Compass className="w-4 h-4 text-indigo-400" /> Strategic
-              Options & Actionable Roadmap
-            </h2>
-            <p className="text-xs text-slate-400">
-              Prescriptive paths and execution timelines tailored to this assessment.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1.5">
+                <Compass className="w-4 h-4 text-indigo-400" /> Strategic
+                Recommendations, Timelines &amp; Dimension Targets
+              </h2>
+              <p className="text-xs text-slate-400">
+                Actionable paths with execution timelines, owners, expected KPIs, and current-to-target dimension shifts.
+              </p>
+            </div>
           </div>
 
-          {/* Options */}
+          {/* Recommendation Matrix Overview Table (Timelines + Dimension Values) */}
+          {(report.strategic_options || []).some((o) => o.timeline || o.dimension_impacts?.length) && (
+            <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/70">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400 bg-slate-900/80">
+                    <th className="py-2.5 px-3">Recommendation</th>
+                    <th className="py-2.5 px-3">Timeline &amp; Priority</th>
+                    <th className="py-2.5 px-3">Dimension Values (Current → Target)</th>
+                    <th className="py-2.5 px-3">Owner &amp; Expected KPI</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {(report.strategic_options || []).map((opt, idx) => (
+                    <tr key={idx} className="align-top hover:bg-slate-900/40">
+                      <td className="py-3 px-3 font-semibold text-white max-w-[220px]">
+                        <div className="text-[10px] font-mono text-indigo-400 uppercase mb-0.5">
+                          Option {idx + 1} • {opt.fit_tag}
+                        </div>
+                        {opt.option_label}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="inline-block px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-semibold text-[11px]">
+                          {opt.timeline || "Phased"}
+                        </div>
+                        {opt.priority && (
+                          <div className="text-[10px] text-amber-300 mt-1 font-mono">{opt.priority}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 space-y-1.5 min-w-[220px]">
+                        {(opt.dimension_impacts || []).map((dim, dIdx) => (
+                          <div key={dIdx} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="font-semibold text-slate-300">{dim.dimension}:</span>
+                            <span className="text-slate-400">{dim.currentValue}</span>
+                            <span className="text-cyan-400">→</span>
+                            <span className="font-semibold text-emerald-300">{dim.targetValue}</span>
+                            {dim.segmentFocus && (
+                              <span className="text-[10px] text-slate-500">({dim.segmentFocus})</span>
+                            )}
+                          </div>
+                        ))}
+                      </td>
+                      <td className="py-3 px-3 max-w-[240px]">
+                        <div className="text-[11px] font-semibold text-indigo-300">{opt.owner || "Strategy Team"}</div>
+                        <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                          {opt.expected_outcome_kpi || opt.rationale}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Options Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {(report.strategic_options || []).map((opt, idx) => (
               <div
                 key={idx}
                 className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3 flex flex-col justify-between"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
                       Option {idx + 1}
                     </span>
+                    {opt.timeline && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                        {opt.timeline}
+                      </span>
+                    )}
                     <span className="text-[10px] font-bold text-slate-400">
                       {opt.fit_tag}
                     </span>
                   </div>
-                  <h3 className="text-xs font-bold text-white">
+                  <h3 className="text-xs font-bold text-white leading-snug">
                     {opt.option_label}
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed">
                     {opt.rationale}
                   </p>
+
+                  {opt.dimension_impacts && opt.dimension_impacts.length > 0 && (
+                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                      <div className="text-[10px] font-bold uppercase text-cyan-400">
+                        Target Dimension Values
+                      </div>
+                      {opt.dimension_impacts.map((d, di) => (
+                        <div key={di} className="text-[11px] text-slate-300 flex items-center justify-between gap-2">
+                          <span className="truncate">{d.dimension}</span>
+                          <span className="font-mono text-emerald-300 shrink-0">
+                            {d.currentValue} → {d.targetValue}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {opt.expected_outcome_kpi && (
+                    <div className="text-[11px] text-emerald-300/90 bg-emerald-950/20 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg">
+                      <strong>KPI:</strong> {opt.expected_outcome_kpi}
+                    </div>
+                  )}
                 </div>
 
-                {opt.recommended_actions?.length > 0 && (
-                  <div className="pt-3 border-t border-slate-850 space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-slate-400">
-                      Recommended Actions
+                <div className="pt-3 border-t border-slate-850 space-y-2">
+                  {(opt.owner || opt.trade_offs) && (
+                    <div className="text-[10px] text-slate-400 space-y-0.5">
+                      {opt.owner && <div><strong>Owner:</strong> {opt.owner}</div>}
+                      {opt.trade_offs && <div><strong>Trade-off:</strong> {opt.trade_offs}</div>}
                     </div>
-                    <ul className="space-y-1">
-                      {opt.recommended_actions.map((act, i) => (
-                        <li
-                          key={i}
-                          className="text-[11px] text-slate-300 flex items-start gap-1.5"
-                        >
-                          <span className="text-indigo-400 mt-0.5">•</span>
-                          <span>{act}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                  )}
+                  {opt.recommended_actions?.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] uppercase font-bold text-slate-400">
+                        Recommended Actions
+                      </div>
+                      <ul className="space-y-1">
+                        {opt.recommended_actions.map((act, i) => (
+                          <li
+                            key={i}
+                            className="text-[11px] text-slate-300 flex items-start gap-1.5"
+                          >
+                            <span className="text-indigo-400 mt-0.5">•</span>
+                            <span>{act}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -1351,35 +1460,59 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
           {report.progressive_roadmap?.length > 0 && (
             <div className="pt-6 border-t border-slate-800 space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Progressive Implementation Roadmap
+                Progressive Implementation Timeline Roadmap
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {report.progressive_roadmap.map((phase, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2"
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-indigo-300">
-                        {phase.phase}
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-400">
-                        {phase.timeframe}
-                      </span>
+                {report.progressive_roadmap.map((phase, idx) => {
+                  const dims = phase.focus_dimensions || phase.focusDimensions || [];
+                  const kpi = phase.target_kpi || phase.targetKpi;
+                  return (
+                    <div
+                      key={idx}
+                      className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2.5 flex flex-col justify-between"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                          <span className="font-bold text-indigo-300">
+                            {phase.phase}
+                          </span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            {phase.timeframe}
+                          </span>
+                        </div>
+                        {dims.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {dims.map((dim, dIdx) => (
+                              <span
+                                key={dIdx}
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-800"
+                              >
+                                {dim}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <ul className="space-y-1 pt-1">
+                          {phase.objectives?.map((obj, i) => (
+                            <li
+                              key={i}
+                              className="text-[11px] text-slate-300 flex items-start gap-1.5"
+                            >
+                              <span className="text-indigo-400">•</span>
+                              <span>{obj}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      {(phase.owner || kpi) && (
+                        <div className="pt-2 border-t border-slate-800/80 text-[10px] space-y-0.5">
+                          {phase.owner && <div className="text-slate-400"><strong>Owner:</strong> {phase.owner}</div>}
+                          {kpi && <div className="text-emerald-300"><strong>KPI:</strong> {kpi}</div>}
+                        </div>
+                      )}
                     </div>
-                    <ul className="space-y-1 pt-1">
-                      {phase.objectives?.map((obj, i) => (
-                        <li
-                          key={i}
-                          className="text-[11px] text-slate-300 flex items-start gap-1.5"
-                        >
-                          <span className="text-indigo-400">•</span>
-                          <span>{obj}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

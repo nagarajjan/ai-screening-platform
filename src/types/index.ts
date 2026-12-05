@@ -211,11 +211,24 @@ export interface CategoryBreakdown {
   pointsPossible?: number;
 }
 
+export interface RecommendationDimensionImpact {
+  dimension: string;
+  currentValue: string;
+  targetValue: string;
+  segmentFocus?: string;
+}
+
 export interface DecisionOption {
   title: string;
   description: string;
   tradeOffs: string;
   suitability: string;
+  timeline?: string;
+  priority?: string;
+  owner?: string;
+  expectedOutcomeKpi?: string;
+  dimensionImpacts?: RecommendationDimensionImpact[];
+  recommendedActions?: string[];
 }
 
 export interface StrategicRecommendations {
@@ -225,10 +238,20 @@ export interface StrategicRecommendations {
   recommendedOption: 'Option A' | 'Option B' | 'Option C';
 }
 
+export interface RoadmapMilestone {
+  phase: string;
+  timeframe: string;
+  owner?: string;
+  focusDimensions?: string[];
+  targetKpi?: string;
+  objectives: string[];
+}
+
 export interface ProgressiveRoadmap {
   immediateAction: string[];
   shortTermFollowUp: string[];
   longTermMonitoring: string[];
+  horizons?: RoadmapMilestone[];
 }
 
 export interface GatekeeperSummaryItem {

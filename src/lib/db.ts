@@ -552,6 +552,26 @@ export async function saveSession(session: Session): Promise<Session> {
 // ==========================================
 // Transcript Operations
 // ==========================================
+function deduplicateTurns(turns: TranscriptTurn[]): TranscriptTurn[] {
+  const byQuestion = new Map<string, TranscriptTurn>();
+  const sorted = [...turns].sort(
+    (a, b) => a.questionIndex - b.questionIndex || a.timestamp.localeCompare(b.timestamp)
+  );
+  for (const turn of sorted) {
+    const key = `${turn.questionIndex}:${turn.questionId || turn.questionText}`;
+    const existing = byQuestion.get(key);
+    // Prefer latest turn or validated turn over intermediate clarification attempt
+    if (!existing || turn.isValid || (!existing.isValid && turn.timestamp >= existing.timestamp)) {
+      byQuestion.set(key, {
+        ...turn,
+        audioDataUrl: turn.audioDataUrl || existing?.audioDataUrl,
+        candidateComments: turn.candidateComments || existing?.candidateComments,
+      });
+    }
+  }
+  return Array.from(byQuestion.values()).sort((a, b) => a.questionIndex - b.questionIndex);
+}
+
 export async function getTranscriptTurns(sessionId: string): Promise<TranscriptTurn[]> {
   const localDb = ensureLocalDatabase();
   const turns = localDb.transcriptTurns.filter(t => t.sessionId === sessionId);
@@ -562,7 +582,7 @@ export async function getTranscriptTurns(sessionId: string): Promise<TranscriptT
       try {
         const kvTurns = JSON.parse(raw) as TranscriptTurn[];
         if (Array.isArray(kvTurns) && kvTurns.length > 0) {
-          return kvTurns.sort((a, b) => a.questionIndex - b.questionIndex || a.timestamp.localeCompare(b.timestamp));
+          return deduplicateTurns(kvTurns);
         }
       } catch {
         // fallback
@@ -570,17 +590,31 @@ export async function getTranscriptTurns(sessionId: string): Promise<TranscriptT
     }
   }
 
-  return turns.sort((a, b) => a.questionIndex - b.questionIndex || a.timestamp.localeCompare(b.timestamp));
+  return deduplicateTurns(turns);
 }
 
 export async function saveTranscriptTurn(turn: TranscriptTurn): Promise<TranscriptTurn> {
   const db = ensureLocalDatabase();
-  db.transcriptTurns.push(turn);
+  const matchIdx = db.transcriptTurns.findIndex(
+    (t) =>
+      t.sessionId === turn.sessionId &&
+      (t.id === turn.id || (t.questionIndex === turn.questionIndex && t.questionId === turn.questionId))
+  );
+  if (matchIdx >= 0) {
+    db.transcriptTurns[matchIdx] = {
+      ...db.transcriptTurns[matchIdx],
+      ...turn,
+      audioDataUrl: turn.audioDataUrl || db.transcriptTurns[matchIdx].audioDataUrl,
+      candidateComments: turn.candidateComments || db.transcriptTurns[matchIdx].candidateComments,
+    };
+  } else {
+    db.transcriptTurns.push(turn);
+  }
   saveLocalDatabase(db);
 
   if (getKvConfig()) {
     const existing = await getTranscriptTurns(turn.sessionId);
-    const merged = existing.some(t => t.id === turn.id) ? existing : [...existing, turn];
+    const merged = deduplicateTurns([...existing, turn]);
     await kvCommand(['HSET', 'ai_screening:turns', turn.sessionId, JSON.stringify(merged)]);
   }
   return turn;

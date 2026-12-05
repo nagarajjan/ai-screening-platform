@@ -1,4 +1,8 @@
-import { ReportInsightFactors } from "@/types";
+import {
+  RecommendationDimensionImpact,
+  ReportInsightFactors,
+  RoadmapMilestone,
+} from "@/types";
 
 export interface InsightFactorInput {
   age?: number | string;
@@ -314,3 +318,371 @@ export function buildInsightFactors(input: InsightFactorInput): ReportInsightFac
     strategicStatusLabel,
   };
 }
+
+export interface RichStrategicOption {
+  option_label: string;
+  fit_tag: string;
+  priority: string;
+  timeline: string;
+  owner: string;
+  trade_offs: string;
+  expected_outcome_kpi: string;
+  dimension_impacts: RecommendationDimensionImpact[];
+  rationale: string;
+  recommended_actions: string[];
+}
+
+export interface RichRoadmapPhase extends RoadmapMilestone {
+  owner: string;
+  focus_dimensions: string[];
+  target_kpi: string;
+}
+
+export function buildDynamicRecommendationsAndRoadmap(params: {
+  campaignTitle: string;
+  domainCategory?: string;
+  insightFactors: ReportInsightFactors;
+  pointsPercentage: number;
+  aiOptions?: any[];
+  aiRoadmap?: any[];
+}): {
+  strategicOptions: RichStrategicOption[];
+  progressiveRoadmap: RichRoadmapPhase[];
+} {
+  const {
+    campaignTitle,
+    domainCategory = "",
+    insightFactors,
+    pointsPercentage,
+    aiOptions = [],
+    aiRoadmap = [],
+  } = params;
+
+  const domainLower = `${domainCategory} ${campaignTitle}`.toLowerCase();
+  const isMarketOrProduct =
+    domainLower.includes("market") ||
+    domainLower.includes("customer") ||
+    domainLower.includes("product") ||
+    domainLower.includes("design") ||
+    domainLower.includes("competitive") ||
+    domainLower.includes("strategy") ||
+    domainLower.includes("survey");
+
+  const expTarget = Math.min(98, Math.max(85, insightFactors.expectationAlignmentScore + 14));
+  const edgeTarget = Math.min(98, Math.max(85, insightFactors.competitiveEdgeScore + 15));
+  const growthTarget = Math.min(98, Math.max(86, insightFactors.developmentGrowthScore + 14));
+  const topGap = insightFactors.identifiedGaps[0] || "Expectation & adoption friction";
+  const segmentCtx = `${insightFactors.ageCohort.split(" (")[0]} • ${insightFactors.marketRegion} (${insightFactors.marketSegment})`;
+
+  const defaultOptions: RichStrategicOption[] = isMarketOrProduct
+    ? [
+        {
+          option_label: "Option A (Recommended): Prioritize Customer Expectation & Adoption Gap Closure",
+          fit_tag: pointsPercentage >= 75 ? "High Fit • Immediate Lift" : "Critical Stabilization",
+          priority: "P0 - Immediate (Quick Win)",
+          timeline: "Days 1–30 (Weeks 1–4)",
+          owner: "Product & Customer Success Lead",
+          trade_offs: "Prioritizes onboarding/service fixes ahead of net-new experimental features.",
+          expected_outcome_kpi: `Lift Expectation Alignment from ${insightFactors.expectationAlignmentScore}% to ${expTarget}% & accelerate "${insightFactors.adoptionStatus}"`,
+          dimension_impacts: [
+            {
+              dimension: "Customer Expectation",
+              currentValue: `${insightFactors.expectationAlignmentScore}/100`,
+              targetValue: `${expTarget}/100 (+${expTarget - insightFactors.expectationAlignmentScore} pts)`,
+              segmentFocus: insightFactors.respondentView,
+            },
+            {
+              dimension: "Adoption Status",
+              currentValue: insightFactors.adoptionStatus,
+              targetValue: "Full Production Advocacy",
+              segmentFocus: segmentCtx,
+            },
+          ],
+          rationale: `Directly resolves "${topGap}" raised under the ${insightFactors.respondentView} lens for ${segmentCtx}.`,
+          recommended_actions: [
+            `Deploy targeted fix for ${topGap} within Sprint 1–2`,
+            `Tailor onboarding & SLA playbooks for ${insightFactors.ageCohort.split(" (")[0]} buyers in ${insightFactors.marketRegion}`,
+            "Measure weekly customer expectation check-ins at Day 14 and Day 30",
+          ],
+        },
+        {
+          option_label: "Option B: Competitive Differentiation & Value-Messaging Sprint",
+          fit_tag: "Competitive Edge",
+          priority: "P1 - High Impact",
+          timeline: "Days 30–90 (Quarter 1)",
+          owner: "Product Marketing & GTM Lead",
+          trade_offs: "Requires cross-team enablement and competitive teardown benchmarking.",
+          expected_outcome_kpi: `Increase Competitive Edge from ${insightFactors.competitiveEdgeScore}% to ${edgeTarget}% in ${insightFactors.marketSegment}`,
+          dimension_impacts: [
+            {
+              dimension: "Competitive Edge",
+              currentValue: `${insightFactors.competitiveEdgeScore}/100`,
+              targetValue: `${edgeTarget}/100 (+${edgeTarget - insightFactors.competitiveEdgeScore} pts)`,
+              segmentFocus: insightFactors.marketSegment,
+            },
+            {
+              dimension: "Market & Pricing Fit",
+              currentValue: insightFactors.marketRegion,
+              targetValue: "Differentiated Tier 1",
+              segmentFocus: insightFactors.ageCohort.split(" (")[0],
+            },
+          ],
+          rationale: `${insightFactors.competitiveEdgeSummary} Sharpening workflow differentiation protects renewals against rivals.`,
+          recommended_actions: [
+            `Publish rival battlecards tailored to ${insightFactors.marketSegment} decision criteria`,
+            "Quantify ROI time-savings vs. competitor workflows in sales/adoption decks",
+            "Introduce rapid trial-to-production migration concierge",
+          ],
+        },
+        {
+          option_label: "Option C: Segment Expansion & Long-Horizon Development Growth Track",
+          fit_tag: "Growth & Expansion",
+          priority: "P2 - Strategic Growth",
+          timeline: "Months 3–6 (Quarters 2–3)",
+          owner: "VP Product & Strategic Partnerships",
+          trade_offs: "Longer payback window; depends on sustaining >=80% core adoption health first.",
+          expected_outcome_kpi: `Expand Development Growth Index from ${insightFactors.developmentGrowthScore}% to ${growthTarget}%`,
+          dimension_impacts: [
+            {
+              dimension: "Development Growth",
+              currentValue: `${insightFactors.developmentGrowthScore}/100`,
+              targetValue: `${growthTarget}/100 (+${growthTarget - insightFactors.developmentGrowthScore} pts)`,
+              segmentFocus: segmentCtx,
+            },
+            {
+              dimension: "Cohort Expansion",
+              currentValue: insightFactors.ageCohort.split(" (")[0],
+              targetValue: "Multi-Cohort Scale",
+              segmentFocus: insightFactors.marketRegion,
+            },
+          ],
+          rationale: `${insightFactors.developmentGrowthSummary} Builds durable multi-quarter expansion revenue across underserved age/market segments.`,
+          recommended_actions: [
+            `Fund highest-ROI product capabilities requested in ${insightFactors.marketSegment}`,
+            `Launch localized expansion campaign in ${insightFactors.marketRegion}`,
+            "Re-run quarterly diagnostic survey to track expectation & gap closure delta",
+          ],
+        },
+      ]
+    : [
+        {
+          option_label: `Option A (Recommended): Fast-Track Execution & Gap Verification`,
+          fit_tag: pointsPercentage >= 75 ? "High Fit" : "Conditional Fit",
+          priority: "P0 - Immediate",
+          timeline: "Days 1–14 (Weeks 1–2)",
+          owner: "Assessment & Executive Panel",
+          trade_offs: "Fast-tracks decision cadence while targeting only verified risk/gap probes.",
+          expected_outcome_kpi: `Verify >=85% alignment across core pillars (Current: ${pointsPercentage}%)`,
+          dimension_impacts: [
+            {
+              dimension: "Core Readiness",
+              currentValue: `${pointsPercentage}/100`,
+              targetValue: `${expTarget}/100`,
+              segmentFocus: segmentCtx,
+            },
+            {
+              dimension: "Competitive / Execution Edge",
+              currentValue: `${insightFactors.competitiveEdgeScore}/100`,
+              targetValue: `${edgeTarget}/100`,
+              segmentFocus: insightFactors.marketSegment,
+            },
+          ],
+          rationale: `Respondent achieved ${pointsPercentage}% across ${campaignTitle} with primary status "${insightFactors.strategicStatusLabel}".`,
+          recommended_actions: [
+            `Review evidence against key gap: ${topGap}`,
+            "Confirm stakeholder alignment with decision panel",
+          ],
+        },
+        {
+          option_label: "Option B: Targeted 20-Minute Calibration Deep Dive",
+          fit_tag: "Targeted Verification",
+          priority: "P1 - Validation",
+          timeline: "Days 15–30 (Weeks 3–4)",
+          owner: "Domain Specialist Reviewer",
+          trade_offs: "Adds 1 calibration checkpoint before full commitment.",
+          expected_outcome_kpi: `Resolve 100% of remaining moderation flags (${insightFactors.identifiedGaps.length} identified)`,
+          dimension_impacts: [
+            {
+              dimension: "Gap Resolution",
+              currentValue: `${insightFactors.identifiedGaps.length} open item(s)`,
+              targetValue: "0 unverified gaps",
+              segmentFocus: insightFactors.respondentView,
+            },
+          ],
+          rationale: "Addresses minor rubric ambiguities or elaboration areas surfaced during screening.",
+          recommended_actions: [
+            `Probe "${topGap}" with concrete scenario benchmarks`,
+            "Update admin verification sign-off in DiagnosticOS report",
+          ],
+        },
+        {
+          option_label: "Option C: Phased Onboarding / Growth Monitoring Track",
+          fit_tag: "Progressive Scale",
+          priority: "P2 - 90-Day Growth",
+          timeline: "Months 1–3 (30–90 Days)",
+          owner: "Program & Enablement Lead",
+          trade_offs: "Phased milestone gating balances governance control with delivery velocity.",
+          expected_outcome_kpi: `Achieve ${growthTarget}% Development & Readiness score by Day 90`,
+          dimension_impacts: [
+            {
+              dimension: "Development Growth",
+              currentValue: `${insightFactors.developmentGrowthScore}/100`,
+              targetValue: `${growthTarget}/100`,
+              segmentFocus: segmentCtx,
+            },
+          ],
+          rationale: insightFactors.developmentGrowthSummary,
+          recommended_actions: [
+            "Establish 30/60/90-day milestone scorecards",
+            "Schedule follow-up benchmark checkpoint at Day 60",
+          ],
+        },
+      ];
+
+  const mergeOption = (aiOpt: any, fallback: RichStrategicOption): RichStrategicOption => {
+    if (!aiOpt) return fallback;
+    const rawImpacts = Array.isArray(aiOpt.dimension_impacts || aiOpt.dimensionImpacts)
+      ? (aiOpt.dimension_impacts || aiOpt.dimensionImpacts).map((d: any) => ({
+          dimension: String(d.dimension || "Dimension"),
+          currentValue: String(d.current_value ?? d.currentValue ?? "Baseline"),
+          targetValue: String(d.target_value ?? d.targetValue ?? "Target"),
+          segmentFocus: d.segment_focus || d.segmentFocus || undefined,
+        }))
+      : fallback.dimension_impacts;
+
+    const actions =
+      Array.isArray(aiOpt.recommended_actions || aiOpt.recommendedActions) &&
+      (aiOpt.recommended_actions || aiOpt.recommendedActions).length > 0
+        ? (aiOpt.recommended_actions || aiOpt.recommendedActions).map(String)
+        : fallback.recommended_actions;
+
+    return {
+      option_label: firstNonEmpty(aiOpt.option_label, aiOpt.title, fallback.option_label),
+      fit_tag: firstNonEmpty(aiOpt.fit_tag, aiOpt.suitability, fallback.fit_tag),
+      priority: firstNonEmpty(aiOpt.priority, fallback.priority),
+      timeline: firstNonEmpty(aiOpt.timeline, fallback.timeline),
+      owner: firstNonEmpty(aiOpt.owner, fallback.owner),
+      trade_offs: firstNonEmpty(aiOpt.trade_offs, aiOpt.tradeOffs, fallback.trade_offs),
+      expected_outcome_kpi: firstNonEmpty(
+        aiOpt.expected_outcome_kpi,
+        aiOpt.expectedOutcomeKpi,
+        fallback.expected_outcome_kpi
+      ),
+      dimension_impacts: rawImpacts.length > 0 ? rawImpacts : fallback.dimension_impacts,
+      rationale: firstNonEmpty(aiOpt.rationale, aiOpt.description, fallback.rationale),
+      recommended_actions: actions,
+    };
+  };
+
+  const defaultRoadmap: RichRoadmapPhase[] = isMarketOrProduct
+    ? [
+        {
+          phase: "Phase 1: Immediate Gap Triage & Alignment",
+          timeframe: "Weeks 1–2 (Days 1–14)",
+          owner: "Product & Customer Success",
+          focus_dimensions: ["Customer Expectations", "Adoption Blockers"],
+          focusDimensions: ["Customer Expectations", "Adoption Blockers"],
+          target_kpi: `Close top blocker ("${topGap.slice(0, 48)}")`,
+          targetKpi: `Close top blocker ("${topGap.slice(0, 48)}")`,
+          objectives: [
+            `Audit & remediate "${topGap}" across active ${insightFactors.marketSegment} accounts`,
+            `Align onboarding experience for ${insightFactors.ageCohort.split(" (")[0]} stakeholders`,
+          ],
+        },
+        {
+          phase: "Phase 2: Competitive Edge & Service Lift",
+          timeframe: "Weeks 3–8 (Days 15–60)",
+          owner: "Product Engineering & GTM",
+          focus_dimensions: ["Competitive Edge", "Product & Service Fit"],
+          focusDimensions: ["Competitive Edge", "Product & Service Fit"],
+          target_kpi: `Competitive Edge ${insightFactors.competitiveEdgeScore}% → ${edgeTarget}%`,
+          targetKpi: `Competitive Edge ${insightFactors.competitiveEdgeScore}% → ${edgeTarget}%`,
+          objectives: [
+            "Ship high-leverage differentiators addressing rival strengths",
+            `Convert "${insightFactors.adoptionStatus}" users into full production advocates`,
+          ],
+        },
+        {
+          phase: "Phase 3: Development Growth & Market Scale",
+          timeframe: "Months 3–6 (Days 61–180)",
+          owner: "Executive Strategy & Expansion",
+          focus_dimensions: ["Development Growth", insightFactors.marketRegion],
+          focusDimensions: ["Development Growth", insightFactors.marketRegion],
+          target_kpi: `Growth Index ${insightFactors.developmentGrowthScore}% → ${growthTarget}%`,
+          targetKpi: `Growth Index ${insightFactors.developmentGrowthScore}% → ${growthTarget}%`,
+          objectives: [
+            `Scale feature/service expansion across ${insightFactors.marketRegion} (${insightFactors.marketSegment})`,
+            "Re-benchmark customer expectations vs. competition with DiagnosticOS cohort pulse",
+          ],
+        },
+      ]
+    : [
+        {
+          phase: "Phase 1: Immediate Diagnostic Review",
+          timeframe: "Weeks 1–2 (Days 1–14)",
+          owner: "Screening Administrator",
+          focus_dimensions: ["Scorecard Verification", "Risk Triage"],
+          focusDimensions: ["Scorecard Verification", "Risk Triage"],
+          target_kpi: `100% scorecard sign-off (${pointsPercentage}% baseline)`,
+          targetKpi: `100% scorecard sign-off (${pointsPercentage}% baseline)`,
+          objectives: [
+            `Verify transcript evidence & gap: ${topGap}`,
+            "Distribute stakeholder report summary for panel consensus",
+          ],
+        },
+        {
+          phase: "Phase 2: Targeted Calibration & Enablement",
+          timeframe: "Weeks 3–6 (Days 15–45)",
+          owner: "Domain / Functional Lead",
+          focus_dimensions: ["Expectation Alignment", "Competitive Execution"],
+          focusDimensions: ["Expectation Alignment", "Competitive Execution"],
+          target_kpi: `Expectation Fit ≥ ${expTarget}%`,
+          targetKpi: `Expectation Fit ≥ ${expTarget}%`,
+          objectives: [
+            "Conduct structured follow-up on flagged areas",
+            "Confirm execution milestones & tooling readiness",
+          ],
+        },
+        {
+          phase: "Phase 3: Continuous Outcome & Growth Tracking",
+          timeframe: "Months 2–4 (Days 46–120)",
+          owner: "Executive Sponsor",
+          focus_dimensions: ["Development Growth", insightFactors.marketRegion],
+          focusDimensions: ["Development Growth", insightFactors.marketRegion],
+          target_kpi: `Growth Index ${insightFactors.developmentGrowthScore}% → ${growthTarget}%`,
+          targetKpi: `Growth Index ${insightFactors.developmentGrowthScore}% → ${growthTarget}%`,
+          objectives: [
+            "Track 90-day delivery & adoption benchmarks",
+            "Re-run comparative cohort assessment",
+          ],
+        },
+      ];
+
+  const mergeRoadmap = (aiPhase: any, fallback: RichRoadmapPhase): RichRoadmapPhase => {
+    if (!aiPhase) return fallback;
+    const dims = Array.isArray(aiPhase.focus_dimensions || aiPhase.focusDimensions)
+      ? (aiPhase.focus_dimensions || aiPhase.focusDimensions).map(String)
+      : fallback.focus_dimensions;
+    const objs =
+      Array.isArray(aiPhase.objectives) && aiPhase.objectives.length > 0
+        ? aiPhase.objectives.map(String)
+        : fallback.objectives;
+    const kpi = firstNonEmpty(aiPhase.target_kpi, aiPhase.targetKpi, fallback.target_kpi);
+    return {
+      phase: firstNonEmpty(aiPhase.phase, fallback.phase),
+      timeframe: firstNonEmpty(aiPhase.timeframe, fallback.timeframe),
+      owner: firstNonEmpty(aiPhase.owner, fallback.owner),
+      focus_dimensions: dims,
+      focusDimensions: dims,
+      target_kpi: kpi,
+      targetKpi: kpi,
+      objectives: objs,
+    };
+  };
+
+  return {
+    strategicOptions: defaultOptions.map((fb, idx) => mergeOption(aiOptions[idx], fb)),
+    progressiveRoadmap: defaultRoadmap.map((fb, idx) => mergeRoadmap(aiRoadmap[idx], fb)),
+  };
+}
+

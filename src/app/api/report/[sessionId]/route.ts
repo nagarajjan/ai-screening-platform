@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId, saveScreeningReport } from '@/lib/db';
 import { createReportShareToken, isAdminAuthenticated, verifyReportShareToken } from '@/lib/admin-auth';
-import { buildInsightFactors } from '@/lib/insight-factors';
+import { buildInsightFactors, buildDynamicRecommendationsAndRoadmap } from '@/lib/insight-factors';
 import fs from 'fs';
 import path from 'path';
 
@@ -48,6 +48,35 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
           const seed = JSON.parse(raw);
           const sample = seed.sample_completed_report;
           const camp = seed.campaign;
+
+          const sampleFactors = buildInsightFactors({
+            age: 38,
+            country: "Singapore / APAC",
+            domainCategory: camp.domain_category,
+            gatekeeperResponses: {
+              region_eligibility: "Singapore / APAC",
+              leadership_tenure: true,
+              work_mode: ["Full-Time / Direct", "Hybrid"],
+            },
+            categoryBreakdowns: (sample.category_insights || []).map((c: any) => ({
+              category: c.category,
+              score: c.score,
+              digestedSummary: c.digested_narrative,
+            })),
+            negativeIndicators: (sample.negative_indicators_and_gaps || []).map((n: any) => ({
+              indicator: n.title,
+              evidence: n.detail,
+            })),
+            pointsPercentage: sample.pointsPercentage ?? 94,
+          });
+          const sampleRecs = buildDynamicRecommendationsAndRoadmap({
+            campaignTitle: camp.title,
+            domainCategory: camp.domain_category,
+            insightFactors: sampleFactors,
+            pointsPercentage: sample.pointsPercentage ?? 94,
+            aiOptions: sample.strategic_options || [],
+            aiRoadmap: sample.progressive_roadmap || [],
+          });
 
           return NextResponse.json({
             sessionId: sample.session_id,
@@ -123,28 +152,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
             positive_indicators: sample.positive_indicators,
             negative_indicators_and_gaps: sample.negative_indicators_and_gaps,
             category_insights: sample.category_insights,
-            insightFactors: buildInsightFactors({
-              age: 38,
-              country: "Singapore / APAC",
-              domainCategory: camp.domain_category,
-              gatekeeperResponses: {
-                region_eligibility: "Singapore / APAC",
-                leadership_tenure: true,
-                work_mode: ["Full-Time / Direct", "Hybrid"],
-              },
-              categoryBreakdowns: (sample.category_insights || []).map((c: any) => ({
-                category: c.category,
-                score: c.score,
-                digestedSummary: c.digested_narrative,
-              })),
-              negativeIndicators: (sample.negative_indicators_and_gaps || []).map((n: any) => ({
-                indicator: n.title,
-                evidence: n.detail,
-              })),
-              pointsPercentage: sample.pointsPercentage ?? 94,
-            }),
-            strategic_options: sample.strategic_options,
-            progressive_roadmap: sample.progressive_roadmap,
+            insightFactors: sampleFactors,
+            strategic_options: sampleRecs.strategicOptions,
+            progressive_roadmap: sampleRecs.progressiveRoadmap,
             annotatedTranscript: sample.annotatedTranscript || []
           });
         }
@@ -178,6 +188,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
         }
       : undefined;
 
+    const rawScorecards = report?.questionScorecards || [];
+    const dedupScorecardMap = new Map<string, (typeof rawScorecards)[number]>();
+    rawScorecards.forEach((sc, idx) => {
+      const key = sc.questionId || sc.questionText || `sc_${idx}`;
+      dedupScorecardMap.set(key, sc);
+    });
+    const dedupedScorecards = Array.from(dedupScorecardMap.values());
+
     const computedInsightFactors =
       report?.insightFactors ||
       buildInsightFactors({
@@ -199,6 +217,83 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
         pointsPercentage: report?.pointsPercentage ?? report?.overallScore ?? 85,
       });
 
+    const campaignTitleStr =
+      campaign?.title || (campaignSlug ? campaignSlug.replace(/-/g, ' ').toUpperCase() : "Screening Campaign");
+    const campaignDomainStr = campaign?.domainCategory || "Enterprise Evaluation";
+
+    const storedOptions = [
+      report?.strategicRecommendations?.optionA,
+      report?.strategicRecommendations?.optionB,
+      report?.strategicRecommendations?.optionC,
+    ].filter(Boolean);
+
+    const storedRoadmap = report?.progressiveRoadmap?.horizons && report.progressiveRoadmap.horizons.length > 0
+      ? report.progressiveRoadmap.horizons
+      : [
+          ...(report?.progressiveRoadmap?.immediateAction?.length
+            ? [{ objectives: report.progressiveRoadmap.immediateAction }]
+            : []),
+          ...(report?.progressiveRoadmap?.shortTermFollowUp?.length
+            ? [{ objectives: report.progressiveRoadmap.shortTermFollowUp }]
+            : []),
+          ...(report?.progressiveRoadmap?.longTermMonitoring?.length
+            ? [{ objectives: report.progressiveRoadmap.longTermMonitoring }]
+            : []),
+        ];
+
+    const { strategicOptions, progressiveRoadmap } = buildDynamicRecommendationsAndRoadmap({
+      campaignTitle: campaignTitleStr,
+      domainCategory: campaignDomainStr,
+      insightFactors: computedInsightFactors,
+      pointsPercentage: report?.pointsPercentage ?? report?.overallScore ?? 85,
+      aiOptions: storedOptions,
+      aiRoadmap: storedRoadmap,
+    });
+
+    const transcriptSource = turns.length > 0
+      ? turns.map((t, i) => ({
+          turnIndex: i + 1,
+          questionId: t.questionId,
+          insightCategory: t.category,
+          questionText: t.questionText,
+          rawInput: t.rawParticipantInput,
+          normalizedInput: t.normalizedParticipantInput,
+          candidateComments: t.candidateComments,
+          appliedCorrections: t.isNormalized ? [{ from: "term", to: "canonical" }] : [],
+          digestedSummary: t.aiDigestedSummary,
+          sentimentFlag: t.sentimentFlag,
+          pointsAwarded: t.pointsAwarded,
+          maxPoints: t.maxPoints,
+          audioDataUrl: t.audioDataUrl,
+          timestamp: t.timestamp
+        }))
+      : dedupedScorecards.map((sc, i) => ({
+          turnIndex: i + 1,
+          questionId: sc.questionId,
+          insightCategory: sc.category,
+          questionText: sc.questionText,
+          rawInput: sc.candidateAnswer || "",
+          normalizedInput: sc.candidateAnswer || "",
+          candidateComments: sc.candidateComments,
+          appliedCorrections: [],
+          digestedSummary: sc.rubricEvaluation || sc.scoringExplanation || "",
+          sentimentFlag: "POSITIVE",
+          pointsAwarded: sc.pointsAwarded,
+          maxPoints: sc.maxPoints,
+          audioDataUrl: sc.audioDataUrl,
+          timestamp: report?.createdAt
+        }));
+
+    const dedupTranscriptMap = new Map<string, (typeof transcriptSource)[number]>();
+    transcriptSource.forEach((tr, idx) => {
+      const key = tr.questionId || tr.questionText || `tr_${idx}`;
+      dedupTranscriptMap.set(key, tr);
+    });
+    const dedupedTranscript = Array.from(dedupTranscriptMap.values()).map((tr, idx) => ({
+      ...tr,
+      turnIndex: idx + 1,
+    }));
+
     // Convert internal report schema to unified frontend schema
     return NextResponse.json({
       sessionId,
@@ -216,8 +311,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
       rawIntake: isAdmin ? intake : undefined,
       generatedAt: report?.createdAt || session?.completedAt || new Date().toISOString(),
       campaignMeta: {
-        title: campaign?.title || (campaignSlug ? campaignSlug.replace(/-/g, ' ').toUpperCase() : "Screening Campaign"),
-        domainCategory: campaign?.domainCategory || "Enterprise Evaluation",
+        title: campaignTitleStr,
+        domainCategory: campaignDomainStr,
         audienceType: campaign?.targetAudienceType || "Participants",
       },
       gatekeeperSummary: {
@@ -230,7 +325,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
       totalPointsEarned: report?.totalPointsEarned,
       totalPointsPossible: report?.totalPointsPossible,
       pointsPercentage: report?.pointsPercentage,
-      questionScorecards: report?.questionScorecards || [],
+      questionScorecards: dedupedScorecards,
       insightFactors: computedInsightFactors,
       executive_summary: report?.executiveSynthesis || "Executive diagnostic assessment.",
       positive_indicators: (report?.positiveIndicators || []).map(p => ({
@@ -252,74 +347,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
           ? c.extractedEntities.metrics
           : Object.values(c.extractedEntities || {}).flat()
       })),
-      strategic_options: [
-        {
-          option_label: report?.strategicRecommendations.optionA.title || "Option A",
-          fit_tag: "Best Fit",
-          rationale: report?.strategicRecommendations.optionA.description || "",
-          recommended_actions: ["Proceed to next phase"]
-        },
-        {
-          option_label: report?.strategicRecommendations.optionB.title || "Option B",
-          fit_tag: "Conditional",
-          rationale: report?.strategicRecommendations.optionB.description || "",
-          recommended_actions: ["Targeted verification"]
-        },
-        {
-          option_label: report?.strategicRecommendations.optionC.title || "Option C",
-          fit_tag: "Alternative",
-          rationale: report?.strategicRecommendations.optionC.description || "",
-          recommended_actions: ["Escalate or hold"]
-        }
-      ],
-      progressive_roadmap: [
-        {
-          phase: "Immediate Action",
-          timeframe: "24-48 Hours",
-          objectives: report?.progressiveRoadmap.immediateAction || []
-        },
-        {
-          phase: "Short-Term Follow-Up",
-          timeframe: "1-2 Weeks",
-          objectives: report?.progressiveRoadmap.shortTermFollowUp || []
-        },
-        {
-          phase: "Long-Term Monitoring",
-          timeframe: "30-90 Days",
-          objectives: report?.progressiveRoadmap.longTermMonitoring || []
-        }
-      ],
-      annotatedTranscript: turns.length > 0
-        ? turns.map((t, i) => ({
-            turnIndex: i + 1,
-            insightCategory: t.category,
-            questionText: t.questionText,
-            rawInput: t.rawParticipantInput,
-            normalizedInput: t.normalizedParticipantInput,
-            candidateComments: t.candidateComments,
-            appliedCorrections: t.isNormalized ? [{ from: "term", to: "canonical" }] : [],
-            digestedSummary: t.aiDigestedSummary,
-            sentimentFlag: t.sentimentFlag,
-            pointsAwarded: t.pointsAwarded,
-            maxPoints: t.maxPoints,
-            audioDataUrl: t.audioDataUrl,
-            timestamp: t.timestamp
-          }))
-        : (report?.questionScorecards || []).map((sc, i) => ({
-            turnIndex: i + 1,
-            insightCategory: sc.category,
-            questionText: sc.questionText,
-            rawInput: sc.candidateAnswer || "",
-            normalizedInput: sc.candidateAnswer || "",
-            candidateComments: sc.candidateComments,
-            appliedCorrections: [],
-            digestedSummary: sc.rubricEvaluation || sc.scoringExplanation || "",
-            sentimentFlag: "POSITIVE",
-            pointsAwarded: sc.pointsAwarded,
-            maxPoints: sc.maxPoints,
-            audioDataUrl: sc.audioDataUrl,
-            timestamp: report?.createdAt
-          }))
+      strategic_options: strategicOptions,
+      progressive_roadmap: progressiveRoadmap,
+      annotatedTranscript: dedupedTranscript
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

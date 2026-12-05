@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { saveScreeningReport, saveTranscriptTurn, getStorageStatus } from "@/lib/db";
 import { QuestionScorecard } from "@/types";
 import { callConfiguredAI } from "@/lib/ai-client";
-import { buildInsightFactors } from "@/lib/insight-factors";
+import { buildInsightFactors, buildDynamicRecommendationsAndRoadmap } from "@/lib/insight-factors";
 
 interface DigestedTurn {
   turnIndex: number;
@@ -90,6 +90,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Deduplicate turns by questionId / questionIndex so retries or double-taps never duplicate answers
+    const uniqueTurnsMap = new Map<string, (typeof digestedTurns)[number]>();
+    digestedTurns.forEach((turn, idx) => {
+      const key = turn.questionId || `idx_${turn.turnIndex ?? idx}`;
+      uniqueTurnsMap.set(key, turn);
+    });
+    const uniqueTurns = Array.from(uniqueTurnsMap.values());
+
     // Compute deterministic points-based grading on top of AI model score
     const questionsList = campaign.insight_criteria || campaign.questions || [];
     let totalPointsEarned = 0;
@@ -97,7 +105,7 @@ export async function POST(req: NextRequest) {
     let mandatoryTotal = 0;
     let mandatoryCompleted = 0;
 
-    const questionScorecards: QuestionScorecard[] = digestedTurns.map((turn, i) => {
+    const questionScorecards: QuestionScorecard[] = uniqueTurns.map((turn, i) => {
       const qMeta = questionsList[i] || {};
       const maxPts = turn.maxPoints || qMeta.max_points || qMeta.maxPoints || 25;
       const pts = turn.pointsAwarded !== undefined ? turn.pointsAwarded : Math.round(maxPts * 0.9);
@@ -139,7 +147,7 @@ Total Points Earned: ${totalPointsEarned} / ${totalPointsPossible} (${pointsPerc
 Guidelines:
 1. Provide a qualitative "overall_score" (0-100) reflecting analytical depth and strategic fit.
 2. Ground all positive indicators and negative gaps strictly in transcript evidence.
-3. Formulate 3 distinct strategic decision options (Option A Recommended, Option B Conditional, Option C Alternative) and a 3-horizon Progressive Roadmap.
+3. Formulate 3 distinct strategic decision options (Option A Recommended, Option B Conditional, Option C Alternative) with explicit "timeline", "priority", "owner", "trade_offs", "expected_outcome_kpi", "recommended_actions", and "dimension_impacts" (array of { "dimension", "current_value", "target_value", "segment_focus" }), plus a 3-horizon "progressive_roadmap" with { "phase", "timeframe", "owner", "focus_dimensions", "target_kpi", "objectives" }.
 4. Include an "insight_factors" JSON object summarizing multi-factor survey intelligence segmented by:
    - "age_cohort": respondent age cohort bracket & implication summary ("age_cohort_summary")
    - "market_region" & "market_segment": market geography and industry sector
@@ -197,19 +205,19 @@ ${JSON.stringify(questionScorecards, null, 2)}
       compiledReport = {
         verdict_status: isQualified ? "HIGHLY_QUALIFIED_LOW_RISK" : "QUALIFIED_WITH_CAVEATS",
         overall_score: Math.max(pointsPercentage, 75),
-        executive_summary: `${reportActor} completed the ${campaign.title} evaluation across ${digestedTurns.length} questions, achieving ${totalPointsEarned} out of ${totalPointsPossible} points (${pointsPercentage}%). Key evidence was captured across ${Array.from(new Set(digestedTurns.map(t => t.insightCategory))).join(", ")}.`,
-        positive_indicators: digestedTurns.filter(t => (t.pointsAwarded || 0) >= (t.maxPoints || 25) * 0.7).map(t => ({
+        executive_summary: `${reportActor} completed the ${campaign.title} evaluation across ${uniqueTurns.length} questions, achieving ${totalPointsEarned} out of ${totalPointsPossible} points (${pointsPercentage}%). Key evidence was captured across ${Array.from(new Set(uniqueTurns.map(t => t.insightCategory))).join(", ")}.`,
+        positive_indicators: uniqueTurns.filter(t => (t.pointsAwarded || 0) >= (t.maxPoints || 25) * 0.7).map(t => ({
           title: `Demonstrated ${t.insightCategory}`,
           evidence: t.rawInput.slice(0, 150),
           category: t.insightCategory
         })),
-        negative_indicators_and_gaps: digestedTurns.filter(t => (t.pointsAwarded || 0) < (t.maxPoints || 25) * 0.7).map(t => ({
+        negative_indicators_and_gaps: uniqueTurns.filter(t => (t.pointsAwarded || 0) < (t.maxPoints || 25) * 0.7).map(t => ({
           title: `Elaboration Area in ${t.insightCategory}`,
           detail: t.scoringExplanation || `Additional depth recommended for ${t.insightCategory}.`,
           severity: "LOW" as const
         })),
-        category_insights: Array.from(new Set(digestedTurns.map(t => t.insightCategory))).map(cat => {
-          const catTurns = digestedTurns.filter(t => t.insightCategory === cat);
+        category_insights: Array.from(new Set(uniqueTurns.map(t => t.insightCategory))).map(cat => {
+          const catTurns = uniqueTurns.filter(t => t.insightCategory === cat);
           const catEarned = catTurns.reduce((s, t) => s + (t.pointsAwarded || 0), 0);
           const catMax = catTurns.reduce((s, t) => s + (t.maxPoints || 25), 0);
           const catPct = catMax > 0 ? Math.round((catEarned / catMax) * 100) : 80;
@@ -221,43 +229,6 @@ ${JSON.stringify(questionScorecards, null, 2)}
             key_entities_and_metrics: catTurns.flatMap(t => t.extractedEntities || []).slice(0, 5)
           };
         }),
-        strategic_options: [
-          {
-            option_label: `Option A (Recommended): Proceed to Management Review`,
-            fit_tag: isQualified ? "High Fit" : "Conditional Fit",
-            rationale: `Candidate scored ${pointsPercentage}% across ${campaign.title} validation criteria.`,
-            recommended_actions: ["Review detailed question scorecards with hiring panel", "Validate specialized domain deliverables"]
-          },
-          {
-            option_label: `Option B: Focused 20-Minute Deep Dive`,
-            fit_tag: "Targeted",
-            rationale: "Conduct a brief follow-up on specific edge cases highlighted in the transcript.",
-            recommended_actions: ["Clarify technical trade-offs from question responses"]
-          },
-          {
-            option_label: `Option C: Advisory / Project Alignment Track`,
-            fit_tag: "Alternative",
-            rationale: "Explore secondary engagement structure if full-time placement is deferred.",
-            recommended_actions: ["Retain dossier for future project cycles"]
-          }
-        ],
-        progressive_roadmap: [
-          {
-            phase: "Immediate Review (48 Hours)",
-            timeframe: "Next 48 Hours",
-            objectives: ["Administrator review of interview scorecards", "Align panel on next steps"]
-          },
-          {
-            phase: "Stakeholder Alignment",
-            timeframe: "Week 1",
-            objectives: ["Debrief candidate on assessment outcomes"]
-          },
-          {
-            phase: "Final Selection & Onboarding",
-            timeframe: "Weeks 2-4",
-            objectives: ["Formulate engagement proposal and roadmap"]
-          }
-        ]
       };
     }
 
@@ -266,7 +237,7 @@ ${JSON.stringify(questionScorecards, null, 2)}
       country: participantIntake?.country,
       domainCategory: campaign.domain_category,
       gatekeeperResponses,
-      digestedTurns,
+      digestedTurns: uniqueTurns,
       categoryBreakdowns: (compiledReport.category_insights || []).map((c: any) => ({
         category: c.category,
         score: c.score,
@@ -280,6 +251,17 @@ ${JSON.stringify(questionScorecards, null, 2)}
       pointsPercentage,
       aiFactors: compiledReport.insight_factors || {},
     });
+
+    const { strategicOptions, progressiveRoadmap } = buildDynamicRecommendationsAndRoadmap({
+      campaignTitle: campaign.title,
+      domainCategory: campaign.domain_category,
+      insightFactors,
+      pointsPercentage,
+      aiOptions: compiledReport.strategic_options || [],
+      aiRoadmap: compiledReport.progressive_roadmap || [],
+    });
+    compiledReport.strategic_options = strategicOptions;
+    compiledReport.progressive_roadmap = progressiveRoadmap;
 
     const storage = getStorageStatus();
     const fullReportPayload = {
@@ -309,43 +291,55 @@ ${JSON.stringify(questionScorecards, null, 2)}
       questionScorecards,
       ...compiledReport,
       insightFactors,
-      annotatedTranscript: digestedTurns,
+      annotatedTranscript: uniqueTurns,
       storage,
     };
 
-    // Save to persistent database (KV / Local Disk / Serverless /tmp)
+    // Save to persistent database sequentially to prevent concurrent read-modify-write collisions
     try {
-      await Promise.all(
-        digestedTurns.map((t, idx) =>
-          saveTranscriptTurn({
-            id: `turn_${sessionId}_${idx + 1}`,
-            sessionId,
-            questionId: t.questionId || `q_${idx + 1}`,
-            questionIndex: idx,
-            questionText: t.questionText,
-            category: t.insightCategory || "General",
-            rawParticipantInput: t.rawInput,
-            normalizedParticipantInput: t.normalizedInput || t.rawInput,
-            isNormalized: (t.appliedCorrections || []).length > 0,
-            aiDigestedSummary: t.digestedSummary || "",
-            aiResponseText: "",
-            isValid: true,
-            retryCount: 0,
-            sentimentFlag: t.sentimentFlag || "POSITIVE",
-            extractedEntities: { entities: t.extractedEntities || [] },
-            matchedSignals: {
-              positive: t.matchedPositiveSignals || [],
-              negative: t.matchedNegativeSignals || [],
-            },
-            pointsAwarded: t.pointsAwarded,
-            maxPoints: t.maxPoints,
-            scoringExplanation: t.scoringExplanation,
-            ...(t.candidateComments ? { candidateComments: t.candidateComments } : {}),
-            ...(t.audioDataUrl ? { audioDataUrl: t.audioDataUrl } : {}),
-            timestamp: t.timestamp || new Date().toISOString(),
-          })
-        )
-      );
+      for (let idx = 0; idx < uniqueTurns.length; idx++) {
+        const t = uniqueTurns[idx];
+        await saveTranscriptTurn({
+          id: `turn_${sessionId}_${t.questionId || idx + 1}`,
+          sessionId,
+          questionId: t.questionId || `q_${idx + 1}`,
+          questionIndex: idx,
+          questionText: t.questionText,
+          category: t.insightCategory || "General",
+          rawParticipantInput: t.rawInput,
+          normalizedParticipantInput: t.normalizedInput || t.rawInput,
+          isNormalized: (t.appliedCorrections || []).length > 0,
+          aiDigestedSummary: t.digestedSummary || "",
+          aiResponseText: "",
+          isValid: true,
+          retryCount: 0,
+          sentimentFlag: t.sentimentFlag || "POSITIVE",
+          extractedEntities: { entities: t.extractedEntities || [] },
+          matchedSignals: {
+            positive: t.matchedPositiveSignals || [],
+            negative: t.matchedNegativeSignals || [],
+          },
+          pointsAwarded: t.pointsAwarded,
+          maxPoints: t.maxPoints,
+          scoringExplanation: t.scoringExplanation,
+          ...(t.candidateComments ? { candidateComments: t.candidateComments } : {}),
+          ...(t.audioDataUrl ? { audioDataUrl: t.audioDataUrl } : {}),
+          timestamp: t.timestamp || new Date().toISOString(),
+        });
+      }
+
+      const toStoredOption = (opt: any, fallbackTitle: string) => ({
+        title: opt?.option_label || fallbackTitle,
+        description: opt?.rationale || "",
+        tradeOffs: opt?.trade_offs || "Standard",
+        suitability: opt?.fit_tag || "Recommended",
+        timeline: opt?.timeline,
+        priority: opt?.priority,
+        owner: opt?.owner,
+        expectedOutcomeKpi: opt?.expected_outcome_kpi,
+        dimensionImpacts: opt?.dimension_impacts,
+        recommendedActions: opt?.recommended_actions,
+      });
 
       await saveScreeningReport(
         {
@@ -393,30 +387,23 @@ ${JSON.stringify(questionScorecards, null, 2)}
           })),
           insightFactors,
           strategicRecommendations: {
-            optionA: {
-              title: compiledReport.strategic_options?.[0]?.option_label || "Option A",
-              description: compiledReport.strategic_options?.[0]?.rationale || "",
-              tradeOffs: "Standard",
-              suitability: compiledReport.strategic_options?.[0]?.fit_tag || "Best Fit"
-            },
-            optionB: {
-              title: compiledReport.strategic_options?.[1]?.option_label || "Option B",
-              description: compiledReport.strategic_options?.[1]?.rationale || "",
-              tradeOffs: "Standard",
-              suitability: compiledReport.strategic_options?.[1]?.fit_tag || "Conditional"
-            },
-            optionC: {
-              title: compiledReport.strategic_options?.[2]?.option_label || "Option C",
-              description: compiledReport.strategic_options?.[2]?.rationale || "",
-              tradeOffs: "Standard",
-              suitability: compiledReport.strategic_options?.[2]?.fit_tag || "Alternative"
-            },
+            optionA: toStoredOption(strategicOptions[0], "Option A"),
+            optionB: toStoredOption(strategicOptions[1], "Option B"),
+            optionC: toStoredOption(strategicOptions[2], "Option C"),
             recommendedOption: "Option A"
           },
           progressiveRoadmap: {
-            immediateAction: compiledReport.progressive_roadmap?.[0]?.objectives || [],
-            shortTermFollowUp: compiledReport.progressive_roadmap?.[1]?.objectives || [],
-            longTermMonitoring: compiledReport.progressive_roadmap?.[2]?.objectives || []
+            immediateAction: progressiveRoadmap[0]?.objectives || [],
+            shortTermFollowUp: progressiveRoadmap[1]?.objectives || [],
+            longTermMonitoring: progressiveRoadmap[2]?.objectives || [],
+            horizons: progressiveRoadmap.map((h) => ({
+              phase: h.phase,
+              timeframe: h.timeframe,
+              owner: h.owner,
+              focusDimensions: h.focus_dimensions,
+              targetKpi: h.target_kpi,
+              objectives: h.objectives,
+            })),
           },
           adminVerification: {
             verified: false
@@ -433,7 +420,7 @@ ${JSON.stringify(questionScorecards, null, 2)}
           ...(participantIntake ? { participantIntake } : {}),
           modality,
           stage1Answers: gatekeeperResponses || {},
-          currentQuestionIndex: digestedTurns.length,
+          currentQuestionIndex: uniqueTurns.length,
         }
       );
     } catch (e) {
