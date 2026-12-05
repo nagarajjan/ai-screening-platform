@@ -3,6 +3,7 @@ export type DomainCategory =
   | 'Candidate Technical & Behavioral Interview'
   | 'Product Development / Design Thinking Survey'
   | 'Customer Discovery & Product Feedback'
+  | 'Market Research, Product & Competitive Strategy'
   | 'Healthcare / ADR Screening'
   | 'Financial Compliance & Risk Audit'
   | 'Legal Intake'
@@ -259,6 +260,22 @@ export interface AdminVerificationMeta {
   adminNotes?: string;
 }
 
+export interface ReportInsightFactors {
+  ageCohort: string;
+  ageCohortSummary: string;
+  marketRegion: string;
+  marketSegment: string;
+  respondentView: string;
+  adoptionStatus: string;
+  expectationAlignmentScore: number;
+  competitiveEdgeScore: number;
+  competitiveEdgeSummary: string;
+  developmentGrowthScore: number;
+  developmentGrowthSummary: string;
+  identifiedGaps: string[];
+  strategicStatusLabel: string;
+}
+
 export interface ScreeningReport {
   id: string;
   sessionId: string;
@@ -277,6 +294,7 @@ export interface ScreeningReport {
   positiveIndicators: PositiveIndicator[];
   negativeIndicators: NegativeIndicator[];
   categoryBreakdowns: CategoryBreakdown[];
+  insightFactors?: ReportInsightFactors;
   strategicRecommendations: StrategicRecommendations;
   progressiveRoadmap: ProgressiveRoadmap;
   adminVerification?: AdminVerificationMeta;

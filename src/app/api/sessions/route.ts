@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAllSessions, getAllCampaigns, getAllReports, saveSession, getStorageStatus } from '@/lib/db';
 import { createReportShareToken, isAdminAuthenticated } from '@/lib/admin-auth';
+import { buildInsightFactors } from '@/lib/insight-factors';
 import { Session } from '@/types';
 
 export async function GET(req: Request) {
@@ -19,9 +20,28 @@ export async function GET(req: Request) {
     ]);
     const storage = getStorageStatus();
 
-    // Generate read-only stakeholder shareTokens for completed reports (Admin Only)
+    // Enrich any legacy reports missing insightFactors and generate shareTokens
+    const enrichedReports = reports.map((r) => {
+      if (r.insightFactors) return r;
+      const sess = sessions.find((s) => s.id === r.sessionId);
+      const camp = campaigns.find((c) => c.slug.toLowerCase() === (r.campaignSlug || '').toLowerCase());
+      const intake = r.participantIntake || sess?.participantIntake;
+      return {
+        ...r,
+        insightFactors: buildInsightFactors({
+          age: intake?.age,
+          country: intake?.country,
+          domainCategory: camp?.domainCategory,
+          gatekeeperResponses: sess?.stage1Answers || {},
+          categoryBreakdowns: r.categoryBreakdowns || [],
+          negativeIndicators: r.negativeIndicators || [],
+          pointsPercentage: r.pointsPercentage ?? r.overallScore ?? 85,
+        }),
+      };
+    });
+
     const shareTokens: Record<string, string> = {};
-    for (const r of reports) {
+    for (const r of enrichedReports) {
       shareTokens[r.sessionId] = createReportShareToken(r.sessionId);
     }
 
@@ -29,7 +49,7 @@ export async function GET(req: Request) {
       success: true,
       sessions,
       campaigns,
-      reports,
+      reports: enrichedReports,
       shareTokens,
       storage,
     });

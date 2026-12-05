@@ -24,6 +24,10 @@ import {
   FileJson,
   MessageCircle,
   BadgeCheck,
+  TrendingUp,
+  Target,
+  Globe2,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -44,7 +48,12 @@ import {
   Cell,
   Legend,
 } from "recharts";
-import { QuestionScorecard, AdminVerificationMeta, ParticipantIntakeData } from "@/types";
+import {
+  QuestionScorecard,
+  AdminVerificationMeta,
+  ParticipantIntakeData,
+  ReportInsightFactors,
+} from "@/types";
 import AdminAuthGate from "@/components/AdminAuthGate";
 
 interface ReportPayload {
@@ -69,6 +78,7 @@ interface ReportPayload {
   totalPointsPossible?: number;
   pointsPercentage?: number;
   questionScorecards?: Array<QuestionScorecard & { candidateComments?: string; audioDataUrl?: string }>;
+  insightFactors?: ReportInsightFactors;
   gatekeeperSummary: {
     passed: boolean;
     disqualifyReason?: string | null;
@@ -340,6 +350,18 @@ function ScreeningReportContent() {
 ### Executive Synthesis
 ${report.executive_summary}
 
+${report.insightFactors ? `## Multi-Factor Insight Summary (Age, Market, Edge, Growth & Gaps)
+- **Strategic Status:** ${report.insightFactors.strategicStatusLabel}
+- **Respondent View:** ${report.insightFactors.respondentView}
+- **Age Cohort:** ${report.insightFactors.ageCohort} — ${report.insightFactors.ageCohortSummary}
+- **Market & Segment:** ${report.insightFactors.marketRegion} (${report.insightFactors.marketSegment})
+- **Adoption Status:** ${report.insightFactors.adoptionStatus}
+- **Expectation Alignment Score:** ${report.insightFactors.expectationAlignmentScore}/100
+- **Competitive Edge Score:** ${report.insightFactors.competitiveEdgeScore}/100 — ${report.insightFactors.competitiveEdgeSummary}
+- **Development Growth Score:** ${report.insightFactors.developmentGrowthScore}/100 — ${report.insightFactors.developmentGrowthSummary}
+- **Identified Gaps:**
+${report.insightFactors.identifiedGaps.map((g) => `  - ${g}`).join("\n")}
+` : ""}
 ## Rubric Question Scorecards
 ${(report.questionScorecards || []).map((sc, i) => `### Q${i + 1} [${sc.isMandatory ? "Mandatory" : "Optional"}] ${sc.category} (${sc.pointsAwarded}/${sc.maxPoints} pts)
 - **Question:** ${sc.questionText}
@@ -841,6 +863,134 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
               </div>
             </div>
           </div>
+
+          {/* MULTI-FACTOR INSIGHT PANEL: AGE, MARKET, COMPETITIVE EDGE, GROWTH, ADOPTION & GAPS */}
+          {report.insightFactors && (
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-950/90 via-indigo-950/20 to-slate-950/90 border border-indigo-500/30 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-cyan-400" />
+                    <span>Multi-Factor Strategy, Adoption &amp; Market Intelligence</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Segmented insights across respondent age cohort, market sector, competitive edge, development growth, adoption status, and identified gaps.
+                  </p>
+                </div>
+                <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  {report.insightFactors.strategicStatusLabel}
+                </span>
+              </div>
+
+              {/* Segmentation Badges Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-purple-400 flex items-center gap-1">
+                    <Users className="w-3 h-3" /> Age Cohort Lens
+                  </div>
+                  <div className="font-semibold text-white">{report.insightFactors.ageCohort}</div>
+                  <p className="text-[11px] text-slate-400 leading-snug">{report.insightFactors.ageCohortSummary}</p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-cyan-400 flex items-center gap-1">
+                    <Globe2 className="w-3 h-3" /> Market &amp; Sector
+                  </div>
+                  <div className="font-semibold text-white">{report.insightFactors.marketRegion}</div>
+                  <div className="text-[11px] text-slate-400">{report.insightFactors.marketSegment}</div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-indigo-400 flex items-center gap-1">
+                    <Compass className="w-3 h-3" /> Respondent Viewpoint
+                  </div>
+                  <div className="font-semibold text-white">{report.insightFactors.respondentView}</div>
+                  <div className="text-[11px] text-slate-400">Customer &amp; business expectation anchor</div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-emerald-400 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" /> Adoption Status
+                  </div>
+                  <div className="font-semibold text-emerald-300">{report.insightFactors.adoptionStatus}</div>
+                  <div className="text-[11px] text-slate-400">Expectation Alignment: {report.insightFactors.expectationAlignmentScore}%</div>
+                </div>
+              </div>
+
+              {/* Competitive Edge, Development Growth & Alignment Bars */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-cyan-300 flex items-center gap-1">
+                      <Target className="w-3.5 h-3.5" /> Expectation Alignment
+                    </span>
+                    <span className="font-mono font-bold text-white">{report.insightFactors.expectationAlignmentScore}/100</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-cyan-400 transition-all"
+                      style={{ width: `${report.insightFactors.expectationAlignmentScore}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Measures fit between customer expectations and current product/service delivery.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-indigo-300 flex items-center gap-1">
+                      <Award className="w-3.5 h-3.5" /> Competitive Edge Index
+                    </span>
+                    <span className="font-mono font-bold text-white">{report.insightFactors.competitiveEdgeScore}/100</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-indigo-500 transition-all"
+                      style={{ width: `${report.insightFactors.competitiveEdgeScore}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {report.insightFactors.competitiveEdgeSummary}
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-emerald-300 flex items-center gap-1">
+                      <TrendingUp className="w-3.5 h-3.5" /> Development Growth Index
+                    </span>
+                    <span className="font-mono font-bold text-white">{report.insightFactors.developmentGrowthScore}/100</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all"
+                      style={{ width: `${report.insightFactors.developmentGrowthScore}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {report.insightFactors.developmentGrowthSummary}
+                  </p>
+                </div>
+              </div>
+
+              {/* Actionable Review Gaps */}
+              <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/25 space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Reviewed Status, Adoption Blockers &amp; Priority Gaps</span>
+                </div>
+                <ul className="grid grid-cols-1 md:grid-cols-2 gap-1.5 text-xs text-amber-100/90">
+                  {report.insightFactors.identifiedGaps.map((gap, gIdx) => (
+                    <li key={gIdx} className="flex items-start gap-2 bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800">
+                      <span className="text-amber-400 font-bold">•</span>
+                      <span>{gap}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
 
           {/* ADMINISTRATOR VERIFICATION WORKFLOW PANEL */}
           {isAdminMode && (

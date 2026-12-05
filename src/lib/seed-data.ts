@@ -517,5 +517,191 @@ export const SEED_CAMPAIGNS: Campaign[] = [
     status: 'active',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'seed-market-strategy-04',
+    slug: 'market-competitive-strategy-survey',
+    title: 'Market, Customer View & Competitive Strategy Survey',
+    domainCategory: 'Market Research, Product & Competitive Strategy',
+    useCaseType: 'PRODUCT_CUSTOMER_SURVEY',
+    allowedModalities: 'BOTH',
+    defaultModality: 'VOICE',
+    screeningObjective:
+      'Capture customer views, expectations, product/service fit, market adoption status, competitive edge, and development growth gaps segmented by age cohort and market region.',
+    agentPersona: {
+      name: 'Elena (Market & Strategy AI)',
+      tone: 'Consultative, incisive, and analytical',
+      greeting:
+        'Welcome! Thank you for sharing your perspective. We will explore your view and your customers\' expectations across product/service value, market adoption, competitive edge, and development growth.'
+    },
+    targetAudienceType: 'Customers, Business Buyers & Market Stakeholders',
+    audienceBackgroundDetails: {
+      inclusionRules: [
+        'Active customers, business stakeholders, evaluators, or industry partners',
+        'Able to evaluate product/service expectations, competitive alternatives, and adoption gaps'
+      ],
+      exclusionRules: [],
+      demographics: 'Cross-segment market respondents across age cohorts and regional markets',
+      eligibilityConstraints: 'Optional PII masking preserves respondent privacy while capturing age cohort & market region insights.'
+    },
+    piiConfig: {
+      collectEmail: true,
+      collectAge: true,
+      collectCountry: true,
+      collectPhone: true,
+      collectRace: true,
+      collectGender: true,
+      hidePiiFromAiAndReports: true
+    },
+    gatekeeperQuestions: [
+      {
+        id: 'gk_respondent_view',
+        question: 'Which perspective best represents your viewpoint in this survey?',
+        type: 'dropdown',
+        options: [
+          'Active Customer / End User',
+          'Business Owner / Executive Buyer',
+          'Product / Service Team Lead',
+          'Prospective Customer / Evaluator',
+          'Partner / Market Analyst'
+        ],
+        required: true
+      },
+      {
+        id: 'gk_market_segment',
+        question: 'Primary Market Sector or Industry Segment:',
+        type: 'dropdown',
+        options: [
+          'B2B SaaS / Technology',
+          'Consumer / Retail & E-Commerce',
+          'Financial Services / FinTech',
+          'Healthcare & Wellness',
+          'Professional & Enterprise Services',
+          'Manufacturing & Logistics'
+        ],
+        required: true
+      },
+      {
+        id: 'gk_adoption_status',
+        question: 'Current Product / Service Adoption Status:',
+        type: 'dropdown',
+        options: [
+          'Full Production Adoption',
+          'Partial Rollout / Pilot Phase',
+          'Evaluating / Trialing Options',
+          'Using a Competitor Solution',
+          'On Hold / Not Yet Adopted'
+        ],
+        required: true
+      },
+      {
+        id: 'gk_growth_focus',
+        question: 'Top Priorities for Business & Product Growth (Select all that apply):',
+        type: 'multi_select',
+        options: [
+          'Customer Experience & Service',
+          'Product Features & Innovation',
+          'Competitive Pricing & ROI',
+          'Market Expansion & Reach',
+          'Workflow Speed & Integrations',
+          'Reliability & Support SLA'
+        ],
+        required: true
+      }
+    ],
+    insightCategories: [
+      'Customer View & Expectations',
+      'Business, Product & Service Fit',
+      'Market Landscape & Adoption Status',
+      'Competitive Edge & Differentiation',
+      'Development Growth & Critical Gaps'
+    ],
+    questions: [
+      {
+        id: 'mkt_q1_customer_view',
+        category: 'Customer View & Expectations',
+        questionText:
+          'From your viewpoint and your customers\' perspective, what are the must-have expectations for a product or service in this space, and where do experiences fail to meet expectations?',
+        validationRule: 'Respondent must describe explicit customer expectations and at least one experience strength or expectation gap.',
+        isMandatory: true,
+        maxPoints: 20,
+        positiveSignals: ['Clear customer expectation benchmarks', 'Observable outcome metrics', 'Specific expectation vs reality contrast'],
+        negativeSignals: ['Severe unaddressed expectation mismatch', 'Zero visibility into customer needs'],
+        followUpHint: 'Could you share a specific customer expectation that is consistently met or missed today?'
+      },
+      {
+        id: 'mkt_q2_product_service',
+        category: 'Business, Product & Service Fit',
+        questionText:
+          'Looking at core business value, product capabilities, and ongoing service quality: which strengths drive adoption today, and which service or capability gaps slow teams down?',
+        validationRule: 'Respondent must evaluate both product/service strengths and operational or usability gaps.',
+        isMandatory: true,
+        maxPoints: 20,
+        positiveSignals: ['Clear business ROI / time savings', 'Strong service responsiveness', 'Actionable product gap detail'],
+        negativeSignals: ['Major reliability or support breakdown', 'No perceived business fit'],
+        followUpHint: 'Which specific product feature or service interaction creates the biggest friction or value?'
+      },
+      {
+        id: 'mkt_q3_market_adoption',
+        category: 'Market Landscape & Adoption Status',
+        questionText:
+          'How would you describe adoption maturity and buying demand in your market right now, and what onboarding, budget, or trust barriers prevent broader usage?',
+        validationRule: 'Respondent must address market demand trends and specific adoption barriers or enablers.',
+        isMandatory: true,
+        maxPoints: 15,
+        positiveSignals: ['Expanding market demand', 'Clear adoption drivers', 'Specific barrier analysis'],
+        negativeSignals: ['Stalled adoption with unresolved blocker', 'Shrinking market relevance'],
+        followUpHint: 'What single market barrier most delays full adoption for new customers?'
+      },
+      {
+        id: 'mkt_q4_competitive_edge',
+        category: 'Competitive Edge & Differentiation',
+        questionText:
+          'Compared with top competitors in the market, what is the strongest competitive edge today—and where do competitors currently win on features, pricing, speed, or customer trust?',
+        validationRule: 'Respondent must compare differentiators vs. competitor advantages concretely.',
+        isMandatory: true,
+        maxPoints: 20,
+        positiveSignals: ['Clear defensible differentiator', 'Superior workflow/price/trust edge', 'Honest rival comparison'],
+        negativeSignals: ['Parity only / no differentiation', 'Losing deals consistently to competitors'],
+        followUpHint: 'Which competitor capability or pricing model creates the toughest comparison?'
+      },
+      {
+        id: 'mkt_q5_development_growth',
+        category: 'Development Growth & Critical Gaps',
+        questionText:
+          'Over the next 6 to 18 months, what product development upgrades, new service offerings, or market expansion moves would create the biggest growth lift and close critical gaps?',
+        validationRule: 'Respondent must propose concrete development growth priorities or gap-closing roadmap actions.',
+        isMandatory: true,
+        maxPoints: 15,
+        positiveSignals: ['Quantified growth lever', 'Clear capability roadmap priority', 'Market/segment expansion insight'],
+        negativeSignals: ['No growth vision or unresolved core product defects'],
+        followUpHint: 'Which roadmap feature or market expansion move would generate the fastest growth?'
+      },
+      {
+        id: 'mkt_q6_status_outlook',
+        category: 'Adoption Status & Strategic Outlook',
+        questionText:
+          'Overall, what is your confidence in continuing or expanding adoption—and what single improvement would immediately shift your status from hesitant or partial to full advocacy?',
+        validationRule: 'Respondent must summarize current adoption outlook and identify top catalyst.',
+        isMandatory: false,
+        maxPoints: 10,
+        positiveSignals: ['High expansion confidence', 'Clear catalyst for full advocacy'],
+        negativeSignals: ['Evaluating exit / churn risk'],
+        followUpHint: 'What single change would give you full confidence to expand or advocate?'
+      }
+    ],
+    asrNormalizationMap: {
+      'en pee es': 'NPS',
+      'see ay see': 'CAC',
+      'el tee vee': 'LTV',
+      'bee two bee': 'B2B',
+      'bee two see': 'B2C',
+      'gee tee em': 'GTM',
+      'are oh eye': 'ROI',
+      'tam': 'TAM'
+    },
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   }
 ];

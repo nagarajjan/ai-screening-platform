@@ -1,6 +1,6 @@
 # 📋 Screening Templates & Schemas Reference
 
-DiagnosticOS includes **5 built-in 1-click Screening Templates** in `/owner` (`src/lib/templates-catalog.ts`) as well as extensible JSON/CSV formats for custom campaigns.
+DiagnosticOS includes **6 built-in 1-click Screening Templates** in `/owner` (`src/lib/templates-catalog.ts`) as well as extensible JSON/CSV formats for custom campaigns.
 
 ---
 
@@ -13,6 +13,7 @@ DiagnosticOS includes **5 built-in 1-click Screening Templates** in `/owner` (`s
 | **Customer Discovery & Product Feedback** | Customer Discovery & Product Feedback | Cloud AI (`claude-haiku-5.5`) | Usage tenure & 1–10 NPS score; Realized Value, Friction & Support, Renewal/Expansion Drivers |
 | **Healthcare / Clinical Privacy Screener (Ollama)** | Healthcare / Clinical Intake & ADR Screening | **Local Ollama** (`ollama-llama3`) | Emergency check & 18+ consent hard-stop; Symptom Severity, Temporal Onset, Concomitant Meds |
 | **Enterprise Compliance & Risk Audit** | Financial Compliance & Risk Audit | Cloud AI (`claude-haiku-5.5` / `gpt-4o`) | SOC 2 / ISO 27001 hard-stop; PII Encryption & Residency, Incident SLA, SSO/RBAC Governance |
+| **Market, Customer & Competitive Strategy Survey** | Market Research, Product & Competitive Strategy | Cloud AI (`claude-haiku-5.5`) | Viewpoint, Sector, Adoption Status & Growth focus; captures Customer View, Product/Service Fit, Market Adoption, Competitive Edge, Development Growth & Gaps segmented by Age Cohort & Market |
 
 ---
 

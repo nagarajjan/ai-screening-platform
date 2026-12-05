@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { saveScreeningReport, saveTranscriptTurn, getStorageStatus } from "@/lib/db";
 import { QuestionScorecard } from "@/types";
 import { callConfiguredAI } from "@/lib/ai-client";
+import { buildInsightFactors } from "@/lib/insight-factors";
 
 interface DigestedTurn {
   turnIndex: number;
@@ -139,6 +140,13 @@ Guidelines:
 1. Provide a qualitative "overall_score" (0-100) reflecting analytical depth and strategic fit.
 2. Ground all positive indicators and negative gaps strictly in transcript evidence.
 3. Formulate 3 distinct strategic decision options (Option A Recommended, Option B Conditional, Option C Alternative) and a 3-horizon Progressive Roadmap.
+4. Include an "insight_factors" JSON object summarizing multi-factor survey intelligence segmented by:
+   - "age_cohort": respondent age cohort bracket & implication summary ("age_cohort_summary")
+   - "market_region" & "market_segment": market geography and industry sector
+   - "respondent_view" & "adoption_status": perspective (customer vs business owner vs product team) and current adoption status
+   - "expectation_alignment_score" (0-100), "competitive_edge_score" (0-100) + "competitive_edge_summary", "development_growth_score" (0-100) + "development_growth_summary"
+   - "identified_gaps": concise array of actionable product/service/market/competitive gaps
+   - "strategic_status_label": concise status label for executive review
 `;
 
     const hidePii = participantIntake?.hidePiiRequested !== false;
@@ -253,6 +261,26 @@ ${JSON.stringify(questionScorecards, null, 2)}
       };
     }
 
+    const insightFactors = buildInsightFactors({
+      age: participantIntake?.age,
+      country: participantIntake?.country,
+      domainCategory: campaign.domain_category,
+      gatekeeperResponses,
+      digestedTurns,
+      categoryBreakdowns: (compiledReport.category_insights || []).map((c: any) => ({
+        category: c.category,
+        score: c.score,
+        digestedSummary: c.digested_narrative,
+      })),
+      negativeIndicators: (compiledReport.negative_indicators_and_gaps || []).map((n: any) => ({
+        category: "General",
+        indicator: n.title,
+        evidence: n.detail,
+      })),
+      pointsPercentage,
+      aiFactors: compiledReport.insight_factors || {},
+    });
+
     const storage = getStorageStatus();
     const fullReportPayload = {
       sessionId,
@@ -280,6 +308,7 @@ ${JSON.stringify(questionScorecards, null, 2)}
       mandatoryQuestionsTotal: mandatoryTotal,
       questionScorecards,
       ...compiledReport,
+      insightFactors,
       annotatedTranscript: digestedTurns,
       storage,
     };
@@ -362,6 +391,7 @@ ${JSON.stringify(questionScorecards, null, 2)}
             riskLevel: c.risk_or_confidence_label?.toLowerCase().includes("risk") ? "HIGH" : "LOW",
             confidenceLevel: 90
           })),
+          insightFactors,
           strategicRecommendations: {
             optionA: {
               title: compiledReport.strategic_options?.[0]?.option_label || "Option A",

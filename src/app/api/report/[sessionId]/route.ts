@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId, saveScreeningReport } from '@/lib/db';
 import { createReportShareToken, isAdminAuthenticated, verifyReportShareToken } from '@/lib/admin-auth';
+import { buildInsightFactors } from '@/lib/insight-factors';
 import fs from 'fs';
 import path from 'path';
 
@@ -122,6 +123,26 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
             positive_indicators: sample.positive_indicators,
             negative_indicators_and_gaps: sample.negative_indicators_and_gaps,
             category_insights: sample.category_insights,
+            insightFactors: buildInsightFactors({
+              age: 38,
+              country: "Singapore / APAC",
+              domainCategory: camp.domain_category,
+              gatekeeperResponses: {
+                region_eligibility: "Singapore / APAC",
+                leadership_tenure: true,
+                work_mode: ["Full-Time / Direct", "Hybrid"],
+              },
+              categoryBreakdowns: (sample.category_insights || []).map((c: any) => ({
+                category: c.category,
+                score: c.score,
+                digestedSummary: c.digested_narrative,
+              })),
+              negativeIndicators: (sample.negative_indicators_and_gaps || []).map((n: any) => ({
+                indicator: n.title,
+                evidence: n.detail,
+              })),
+              pointsPercentage: sample.pointsPercentage ?? 94,
+            }),
             strategic_options: sample.strategic_options,
             progressive_roadmap: sample.progressive_roadmap,
             annotatedTranscript: sample.annotatedTranscript || []
@@ -157,6 +178,27 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
         }
       : undefined;
 
+    const computedInsightFactors =
+      report?.insightFactors ||
+      buildInsightFactors({
+        age: intake?.age,
+        country: intake?.country,
+        domainCategory: campaign?.domainCategory,
+        gatekeeperResponses: session?.stage1Answers || {},
+        digestedTurns: turns.map((t) => ({
+          questionId: t.questionId,
+          insightCategory: t.category,
+          digestedSummary: t.aiDigestedSummary,
+          rawInput: t.rawParticipantInput,
+          pointsAwarded: t.pointsAwarded,
+          maxPoints: t.maxPoints,
+          matchedNegativeSignals: t.matchedSignals?.negative || [],
+        })),
+        categoryBreakdowns: report?.categoryBreakdowns || [],
+        negativeIndicators: report?.negativeIndicators || [],
+        pointsPercentage: report?.pointsPercentage ?? report?.overallScore ?? 85,
+      });
+
     // Convert internal report schema to unified frontend schema
     return NextResponse.json({
       sessionId,
@@ -189,6 +231,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
       totalPointsPossible: report?.totalPointsPossible,
       pointsPercentage: report?.pointsPercentage,
       questionScorecards: report?.questionScorecards || [],
+      insightFactors: computedInsightFactors,
       executive_summary: report?.executiveSynthesis || "Executive diagnostic assessment.",
       positive_indicators: (report?.positiveIndicators || []).map(p => ({
         title: p.indicator,

@@ -172,7 +172,10 @@ function OwnerDashboardContent() {
         a.click();
         URL.revokeObjectURL(url);
       } else if (format === 'md') {
-        const md = `# DiagnosticOS Report: ${report.campaignMeta?.title}\n- **Session:** ${report.sessionId}\n- **Participant:** ${report.candidate_name}\n- **Score:** ${report.overall_score}/100 (${report.pointsPercentage ?? report.overall_score}%)\n- **Verdict:** ${report.verdict_status}\n\n## Executive Summary\n${report.executive_summary}\n\n## Scorecards\n${(report.questionScorecards || []).map((sc: any, i: number) => `### Q${i + 1}: ${sc.questionText}\n- Answer: ${sc.candidateAnswer || ''}\n- Points: ${sc.pointsAwarded}/${sc.maxPoints}`).join('\n\n')}`;
+        const factorsBlock = report.insightFactors
+          ? `\n\n## Multi-Factor Insight Summary\n- **Age Cohort:** ${report.insightFactors.ageCohort}\n- **Market:** ${report.insightFactors.marketRegion} (${report.insightFactors.marketSegment})\n- **Adoption Status:** ${report.insightFactors.adoptionStatus}\n- **Competitive Edge:** ${report.insightFactors.competitiveEdgeScore}/100 — ${report.insightFactors.competitiveEdgeSummary}\n- **Development Growth:** ${report.insightFactors.developmentGrowthScore}/100 — ${report.insightFactors.developmentGrowthSummary}\n- **Identified Gaps:** ${(report.insightFactors.identifiedGaps || []).join('; ')}`
+          : '';
+        const md = `# DiagnosticOS Report: ${report.campaignMeta?.title}\n- **Session:** ${report.sessionId}\n- **Participant:** ${report.candidate_name}\n- **Score:** ${report.overall_score}/100 (${report.pointsPercentage ?? report.overall_score}%)\n- **Verdict:** ${report.verdict_status}\n\n## Executive Summary\n${report.executive_summary}${factorsBlock}\n\n## Scorecards\n${(report.questionScorecards || []).map((sc: any, i: number) => `### Q${i + 1}: ${sc.questionText}\n- Answer: ${sc.candidateAnswer || ''}\n- Points: ${sc.pointsAwarded}/${sc.maxPoints}`).join('\n\n')}`;
         const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -349,6 +352,28 @@ function OwnerDashboardContent() {
             )}
           </div>
 
+          {report?.insightFactors && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
+              <span className="px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-300 border border-purple-500/25 font-medium">
+                {report.insightFactors.ageCohort}
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 font-medium">
+                {report.insightFactors.marketSegment}
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 font-medium">
+                Adoption: {report.insightFactors.adoptionStatus}
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 font-medium">
+                Edge {report.insightFactors.competitiveEdgeScore}% • Growth {report.insightFactors.developmentGrowthScore}%
+              </span>
+              {report.insightFactors.identifiedGaps.length > 0 && (
+                <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/25 font-medium">
+                  {report.insightFactors.identifiedGaps.length} Gap(s)
+                </span>
+              )}
+            </div>
+          )}
+
           {sess.disqualificationReason && (
             <div className="text-xs text-amber-300/90 bg-amber-950/20 border border-amber-900/30 px-2.5 py-1 rounded-md mt-1">
               Gatekeeper Disqualification: {sess.disqualificationReason}
@@ -524,6 +549,64 @@ function OwnerDashboardContent() {
           <div className="text-[11px] text-slate-400">Invited awaiting response</div>
         </div>
       </div>
+
+      {/* Multi-Factor Strategy, Adoption & Gap Rollup */}
+      {(() => {
+        const factorReports = reports.filter((r) => Boolean(r.insightFactors));
+        if (factorReports.length === 0) return null;
+        const avgEdge = Math.round(
+          factorReports.reduce((sum, r) => sum + (r.insightFactors?.competitiveEdgeScore || 0), 0) / factorReports.length
+        );
+        const avgGrowth = Math.round(
+          factorReports.reduce((sum, r) => sum + (r.insightFactors?.developmentGrowthScore || 0), 0) / factorReports.length
+        );
+        const avgExpectation = Math.round(
+          factorReports.reduce((sum, r) => sum + (r.insightFactors?.expectationAlignmentScore || 0), 0) / factorReports.length
+        );
+        const uniqueMarkets = Array.from(new Set(factorReports.map((r) => r.insightFactors?.marketRegion).filter(Boolean)));
+        const uniqueAges = Array.from(new Set(factorReports.map((r) => r.insightFactors?.ageCohort).filter(Boolean)));
+        const totalGaps = factorReports.reduce((sum, r) => sum + (r.insightFactors?.identifiedGaps?.length || 0), 0);
+
+        return (
+          <div className="glass-card rounded-2xl p-4 sm:p-5 border border-indigo-500/25 bg-gradient-to-r from-indigo-950/30 via-slate-900/70 to-cyan-950/20 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-cyan-400" />
+                <span>Multi-Factor Insights Snapshot (Status, Adoption, Edge, Growth &amp; Gaps)</span>
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">
+                Across {factorReports.length} multi-factor report(s)
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                <div className="text-[10px] text-slate-400 uppercase">Expectation Fit</div>
+                <div className="text-lg font-extrabold text-cyan-300">{avgExpectation}%</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                <div className="text-[10px] text-slate-400 uppercase">Competitive Edge</div>
+                <div className="text-lg font-extrabold text-indigo-300">{avgEdge}%</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                <div className="text-[10px] text-slate-400 uppercase">Dev Growth Index</div>
+                <div className="text-lg font-extrabold text-emerald-300">{avgGrowth}%</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                <div className="text-[10px] text-slate-400 uppercase">Age Cohorts</div>
+                <div className="text-sm font-bold text-purple-300 truncate">{uniqueAges.length} Cohort(s)</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                <div className="text-[10px] text-slate-400 uppercase">Markets Covered</div>
+                <div className="text-sm font-bold text-white truncate">{uniqueMarkets.slice(0, 2).join(', ') || 'Global'}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-amber-500/30">
+                <div className="text-[10px] text-amber-400 uppercase">Identified Gaps</div>
+                <div className="text-lg font-extrabold text-amber-300">{totalGaps}</div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Active Campaigns Section (Quick Share via Email / SMS / WhatsApp) */}
       <div className="space-y-4">
