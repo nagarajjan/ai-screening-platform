@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAIConfig } from "@/lib/ai-client";
+import { getEffectiveAIConfigForOwner } from "@/lib/ai-client";
 import { SUPPORTED_MODELS } from "@/types/models";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getAuthenticatedUser } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
   try {
-    if (!(await isAdminAuthenticated())) {
-      return NextResponse.json({ success: false, error: "Administrator authentication required" }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 });
     }
     const body = await req.json().catch(() => ({}));
-    const config = getAdminAIConfig();
+    const config = await getEffectiveAIConfigForOwner(actor.isSuperAdmin ? undefined : actor.id);
     const modelId = body.modelId || config.selectedModelId;
     const modelMeta = SUPPORTED_MODELS.find((m) => m.id === modelId) || SUPPORTED_MODELS[0];
 

@@ -60,6 +60,9 @@ export async function POST(req: Request) {
     const session: Session = {
       id: sessionId,
       campaignSlug,
+      ownerUserId: campaign?.ownerUserId || existing?.ownerUserId,
+      ownerName: campaign?.ownerName || existing?.ownerName,
+      ownerTeam: campaign?.ownerTeam || existing?.ownerTeam,
       participantName: participantName || existing?.participantName || 'Participant',
       participantEmail: participantEmail || existing?.participantEmail || '',
       participantRole: participantRole || existing?.participantRole || '',

@@ -1,24 +1,49 @@
 import { NextResponse } from 'next/server';
-import { getAllSessions, getAllCampaigns, getAllReports, saveSession, getStorageStatus } from '@/lib/db';
-import { createReportShareToken, isAdminAuthenticated } from '@/lib/admin-auth';
+import {
+  getAllSessions,
+  getAllCampaigns,
+  getAllReports,
+  getCampaignBySlug,
+  saveSession,
+  getStorageStatus,
+} from '@/lib/db';
+import { createReportShareToken, getAuthenticatedUser } from '@/lib/admin-auth';
 import { buildInsightFactors } from '@/lib/insight-factors';
 import { Session } from '@/types';
 
 export async function GET(req: Request) {
   try {
-    const isAdmin = await isAdminAuthenticated();
-    if (!isAdmin) {
-      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
     }
     const { searchParams } = new URL(req.url);
     const slug = searchParams.get('slug') || undefined;
 
-    const [sessions, campaigns, reports] = await Promise.all([
+    const [allSessions, allCampaigns, allReports] = await Promise.all([
       getAllSessions(slug),
       getAllCampaigns(),
       getAllReports(),
     ]);
     const storage = getStorageStatus();
+
+    const campaigns = actor.isSuperAdmin
+      ? allCampaigns
+      : allCampaigns.filter((c) => c.ownerUserId === actor.id);
+
+    const ownedSlugSet = new Set(campaigns.map((c) => c.slug.toLowerCase()));
+
+    const sessions = actor.isSuperAdmin
+      ? allSessions
+      : allSessions.filter(
+          (s) => s.ownerUserId === actor.id || ownedSlugSet.has((s.campaignSlug || '').toLowerCase())
+        );
+
+    const reports = actor.isSuperAdmin
+      ? allReports
+      : allReports.filter(
+          (r) => r.ownerUserId === actor.id || ownedSlugSet.has((r.campaignSlug || '').toLowerCase())
+        );
 
     // Enrich any legacy reports missing insightFactors and generate shareTokens
     const enrichedReports = reports.map((r) => {
@@ -47,6 +72,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
+      currentUser: actor,
       sessions,
       campaigns,
       reports: enrichedReports,
@@ -58,12 +84,12 @@ export async function GET(req: Request) {
   }
 }
 
-// Create a tracked NOT_STARTED invitation session when Admin shares link via Email / Text (SMS) / WhatsApp
+// Create a tracked NOT_STARTED invitation session when Admin / Campaign Owner shares link via Email / Text (SMS) / WhatsApp
 export async function POST(req: Request) {
   try {
-    const isAdmin = await isAdminAuthenticated();
-    if (!isAdmin) {
-      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
     }
 
     const body = await req.json();
@@ -81,10 +107,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'campaignSlug is required' }, { status: 400 });
     }
 
+    const camp = await getCampaignBySlug(campaignSlug);
+    if (camp && !actor.isSuperAdmin && camp.ownerUserId !== actor.id) {
+      return NextResponse.json(
+        { success: false, error: 'You can only send team invites for your own campaigns.' },
+        { status: 403 }
+      );
+    }
+
     const newSessionId = sessionId || `INTV-${Date.now().toString().slice(-6)}`;
     const session: Session = {
       id: newSessionId,
       campaignSlug,
+      ownerUserId: camp?.ownerUserId || actor.id,
+      ownerName: camp?.ownerName || actor.name,
+      ownerTeam: camp?.ownerTeam || actor.teamName,
       participantName: participantName || 'Invited Participant',
       participantEmail: participantEmail || '',
       participantRole: participantRole || '',

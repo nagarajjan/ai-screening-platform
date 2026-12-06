@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { saveScreeningReport, saveTranscriptTurn, getStorageStatus } from "@/lib/db";
+import { saveScreeningReport, saveTranscriptTurn, getStorageStatus, getCampaignBySlug, getSessionById } from "@/lib/db";
 import { QuestionScorecard } from "@/types";
 import { callConfiguredAI } from "@/lib/ai-client";
 import { buildInsightFactors, buildDynamicRecommendationsAndRoadmap } from "@/lib/insight-factors";
@@ -178,7 +178,14 @@ Stage 2 Question Scorecards & Digested Turns:
 ${JSON.stringify(questionScorecards, null, 2)}
 `;
 
-    // Universal AI call honoring campaign-bound model (Ollama, FreeModel, Anthropic, OpenAI, Gemini, Groq)
+    // Resolve campaign owner so AI model keys & saved report/session inherit owner isolation
+    const dbCampaign = campaign.slug ? await getCampaignBySlug(campaign.slug) : null;
+    const existingSession = await getSessionById(sessionId);
+    const ownerUserId = dbCampaign?.ownerUserId || existingSession?.ownerUserId;
+    const ownerName = dbCampaign?.ownerName || existingSession?.ownerName;
+    const ownerTeam = dbCampaign?.ownerTeam || existingSession?.ownerTeam;
+
+    // Universal AI call honoring campaign-bound / owner-bound model (Ollama, FreeModel, Anthropic, OpenAI, Gemini, Groq)
     const modelOverride = campaign.assigned_model_id || campaign.assignedModelId || undefined;
     const ollamaOptions = {
       ollamaModelTag: campaign.ollama_model_tag || campaign.ollamaModelTag || undefined,
@@ -187,7 +194,13 @@ ${JSON.stringify(questionScorecards, null, 2)}
 
     let compiledReport: any = null;
     let modelUsedLabel = modelOverride || "Configured Platform AI";
-    const universalResult = await callConfiguredAI(prompt, systemInstruction, modelOverride, ollamaOptions);
+    const universalResult = await callConfiguredAI(
+      prompt,
+      systemInstruction,
+      modelOverride,
+      ollamaOptions,
+      ownerUserId
+    );
     if (universalResult?.text) {
       modelUsedLabel = `${universalResult.modelUsed} (${universalResult.provider})`;
       try {
@@ -346,6 +359,9 @@ ${JSON.stringify(questionScorecards, null, 2)}
           id: `rep_${Date.now()}`,
           sessionId,
           campaignSlug: campaign.slug || "campaign",
+          ...(ownerUserId ? { ownerUserId } : {}),
+          ...(ownerName ? { ownerName } : {}),
+          ...(ownerTeam ? { ownerTeam } : {}),
           candidateName: candidateName || "Participant",
           overallStatus: (compiledReport.verdict_status?.includes("QUALIFIED")
             ? "QUALIFIED / LOW RISK"
@@ -414,6 +430,9 @@ ${JSON.stringify(questionScorecards, null, 2)}
         },
         {
           campaignSlug: campaign.slug || "campaign",
+          ...(ownerUserId ? { ownerUserId } : {}),
+          ...(ownerName ? { ownerName } : {}),
+          ...(ownerTeam ? { ownerTeam } : {}),
           participantName: candidateName || participantIntake?.displayName || "Participant",
           participantEmail: candidateEmail || participantIntake?.email || "",
           participantRole: candidateRole || "",

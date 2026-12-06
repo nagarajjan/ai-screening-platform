@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCampaignBySlug, getSessionById, saveSession, saveTranscriptTurn } from "@/lib/db";
 import { TranscriptTurn, ScoringRubric } from "@/types";
-import { callConfiguredAI, getAdminAIConfig } from "@/lib/ai-client";
+import { callConfiguredAI } from "@/lib/ai-client";
 
 function normalizeText(input: string, map?: Record<string, string>): {
   normalizedText: string;
@@ -38,8 +38,10 @@ export async function POST(req: NextRequest) {
     const retryCount = body.retryCount || 0;
 
     const session = sessionId ? await getSessionById(sessionId) : null;
-    const campaign = session ? await getCampaignBySlug(session.campaignSlug) : null;
+    const campaignSlug = body.campaignSlug || session?.campaignSlug;
+    const campaign = campaignSlug ? await getCampaignBySlug(campaignSlug) : null;
     const question = campaign?.questions?.[questionIndex];
+    const ownerUserId = campaign?.ownerUserId || session?.ownerUserId;
 
     const domainCategory = body.domainCategory || campaign?.domainCategory || "General Assessment";
     const audienceType = body.audienceType || campaign?.targetAudienceType || "Participants";
@@ -125,7 +127,13 @@ Applied ASR Corrections: ${JSON.stringify(appliedCorrections)}
       ollamaBaseUrl: body.ollamaBaseUrl || campaign?.ollamaBaseUrl || undefined,
     };
     let parsed: any = null;
-    const universalResult = await callConfiguredAI(prompt, systemInstruction, modelOverride, ollamaOptions);
+    const universalResult = await callConfiguredAI(
+      prompt,
+      systemInstruction,
+      modelOverride,
+      ollamaOptions,
+      ownerUserId
+    );
     if (universalResult?.text) {
       try {
         parsed = JSON.parse(universalResult.text);

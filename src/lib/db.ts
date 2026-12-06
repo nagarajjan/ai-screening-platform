@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { Campaign, Session, TranscriptTurn, ScreeningReport } from '@/types';
+import { Campaign, Session, TranscriptTurn, ScreeningReport, PlatformUser } from '@/types';
 import { SEED_CAMPAIGNS } from './seed-data';
 import { SAMPLE_SESSIONS, SAMPLE_TURNS, SAMPLE_REPORTS } from './seed-samples';
 
@@ -11,6 +11,7 @@ interface DatabaseSchema {
   sessions: Session[];
   transcriptTurns: TranscriptTurn[];
   reports: ScreeningReport[];
+  users?: PlatformUser[];
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -706,4 +707,96 @@ export async function saveScreeningReport(
 
   saveLocalDatabase(db);
   return report;
+}
+
+// ==========================================
+// Multi-User RBAC & Per-User Vault Persistence
+// ==========================================
+export async function getAllUsers(): Promise<PlatformUser[]> {
+  const localDb = ensureLocalDatabase();
+  const list = [...(localDb.users || [])];
+
+  if (getKvConfig()) {
+    const raw = await kvCommand(['HGETALL', 'ai_screening:users']);
+    const kvUsers = kvHashToList<PlatformUser>(raw);
+    for (const ku of kvUsers) {
+      const idx = list.findIndex((u) => u.id === ku.id || u.email.toLowerCase() === ku.email.toLowerCase());
+      if (idx >= 0) list[idx] = ku;
+      else list.push(ku);
+    }
+  }
+
+  return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function getUserById(id: string): Promise<PlatformUser | null> {
+  if (getKvConfig()) {
+    const raw = await kvCommand<string | null>(['HGET', 'ai_screening:users', id]);
+    if (raw) {
+      try {
+        return JSON.parse(raw) as PlatformUser;
+      } catch {
+        // fallback
+      }
+    }
+  }
+  const db = ensureLocalDatabase();
+  return (db.users || []).find((u) => u.id === id) || null;
+}
+
+export async function getUserByEmail(email: string): Promise<PlatformUser | null> {
+  const norm = email.trim().toLowerCase();
+  const users = await getAllUsers();
+  return users.find((u) => u.email.trim().toLowerCase() === norm) || null;
+}
+
+export async function saveUser(user: PlatformUser): Promise<PlatformUser> {
+  const normalized: PlatformUser = {
+    ...user,
+    email: user.email.trim().toLowerCase(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (getKvConfig()) {
+    await kvCommand(['HSET', 'ai_screening:users', normalized.id, JSON.stringify(normalized)]);
+  }
+
+  const db = ensureLocalDatabase();
+  if (!db.users) db.users = [];
+  const idx = db.users.findIndex(
+    (u) => u.id === normalized.id || u.email.toLowerCase() === normalized.email
+  );
+  if (idx >= 0) {
+    db.users[idx] = normalized;
+  } else {
+    db.users.push(normalized);
+  }
+  saveLocalDatabase(db);
+  return normalized;
+}
+
+export async function deleteUser(id: string): Promise<boolean> {
+  let deleted = false;
+  if (getKvConfig()) {
+    const count = await kvCommand<number>(['HDEL', 'ai_screening:users', id]);
+    if (count && count > 0) deleted = true;
+  }
+  const db = ensureLocalDatabase();
+  const before = (db.users || []).length;
+  db.users = (db.users || []).filter((u) => u.id !== id);
+  if (db.users.length !== before) {
+    saveLocalDatabase(db);
+    deleted = true;
+  }
+  return deleted;
+}
+
+export async function getKvConfigBlob(scopeKey: string): Promise<string | null> {
+  if (!getKvConfig()) return null;
+  return await kvCommand<string | null>(['HGET', 'ai_screening:ai_configs', scopeKey]);
+}
+
+export async function setKvConfigBlob(scopeKey: string, value: string): Promise<void> {
+  if (!getKvConfig()) return;
+  await kvCommand(['HSET', 'ai_screening:ai_configs', scopeKey, value]);
 }

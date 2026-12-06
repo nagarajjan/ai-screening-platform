@@ -697,6 +697,8 @@ export default function ScreeningRunner({
             formData.append("audio", audioBlob, `recording.${ext}`);
             const activeQ = campaign.insight_criteria[currentQIndex];
             formData.append("question", activeQ?.question || "");
+            formData.append("sessionId", sessionIdRef.current);
+            formData.append("campaignSlug", campaign.slug);
 
             const res = await fetch("/api/screen/transcribe", {
               method: "POST",
@@ -957,6 +959,7 @@ export default function ScreeningRunner({
             objective: campaign.objective,
             agentPersona: campaign.agent_persona,
             question: activeQuestion,
+            campaignSlug: campaign.slug,
             sessionId: sessionIdRef.current,
             questionIndex: currentQIndex,
             userInput: turnComments ? `${userMessage} (Additional Comments: ${turnComments})` : userMessage,

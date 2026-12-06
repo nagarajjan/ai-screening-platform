@@ -1,17 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAIConfig } from "@/lib/ai-client";
+import { getEffectiveAIConfigForOwner } from "@/lib/ai-client";
+import { getCampaignBySlug, getSessionById } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const audioFile = formData.get("audio") as Blob | null;
     const questionText = (formData.get("question") as string) || "";
+    const sessionId = (formData.get("sessionId") as string) || "";
+    const campaignSlug = (formData.get("campaignSlug") as string) || "";
 
     if (!audioFile) {
       return NextResponse.json({ error: "No audio file received" }, { status: 400 });
     }
 
-    const config = getAdminAIConfig();
+    const session = sessionId ? await getSessionById(sessionId) : null;
+    const slug = campaignSlug || session?.campaignSlug || "";
+    const campaign = slug ? await getCampaignBySlug(slug) : null;
+    const config = await getEffectiveAIConfigForOwner(campaign?.ownerUserId || session?.ownerUserId);
     const geminiKey = config.apiKeys.google || process.env.GEMINI_API_KEY;
     const groqKey = config.apiKeys.groq || process.env.GROQ_API_KEY;
     const openaiKey = config.apiKeys.openai || process.env.OPENAI_API_KEY;

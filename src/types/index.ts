@@ -1,3 +1,28 @@
+export type UserRole = 'SUPER_ADMIN' | 'USER';
+
+export interface PlatformUser {
+  id: string;
+  email: string;
+  name: string;
+  teamName?: string;
+  role: UserRole;
+  status: 'ACTIVE' | 'DISABLED';
+  passwordHash: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicUserProfile {
+  id: string;
+  email: string;
+  name: string;
+  teamName?: string;
+  role: UserRole;
+  status: 'ACTIVE' | 'DISABLED';
+  createdAt: string;
+}
+
 export type DomainCategory =
   | 'Executive & Leadership Talent Screening'
   | 'Candidate Technical & Behavioral Interview'
@@ -127,6 +152,10 @@ export interface Campaign {
   ollamaModelTag?: string;
   ollamaBaseUrl?: string;
   totalMaxPoints?: number;
+  ownerUserId?: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  ownerTeam?: string;
   status: 'active' | 'draft' | 'archived';
   createdAt: string;
   updatedAt: string;
@@ -135,6 +164,9 @@ export interface Campaign {
 export interface Session {
   id: string;
   campaignSlug: string;
+  ownerUserId?: string;
+  ownerName?: string;
+  ownerTeam?: string;
   participantName?: string;
   participantEmail?: string;
   participantRole?: string;
@@ -303,6 +335,9 @@ export interface ScreeningReport {
   id: string;
   sessionId: string;
   campaignSlug: string;
+  ownerUserId?: string;
+  ownerName?: string;
+  ownerTeam?: string;
   candidateName?: string;
   overallStatus: OverallStatus;
   overallScore: number; // 0-100 (AI Qualitative Rating)

@@ -35,6 +35,8 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
     freemodel?: string;
   }>({});
   const [hasActiveKey, setHasActiveKey] = useState<Record<string, boolean>>({});
+  const [configScope, setConfigScope] = useState<"personal" | "global">("global");
+  const [scopeOwnerLabel, setScopeOwnerLabel] = useState<string>("");
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
@@ -49,6 +51,8 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
         if (d.success) {
           setModels(d.supportedModels || []);
           setSelectedModel(d.selectedModelId);
+          setConfigScope(d.scope === "personal" ? "personal" : "global");
+          setScopeOwnerLabel(d.ownerName ? `${d.ownerName} (${d.ownerEmail || ""})` : "");
           setApiKeys({
             google: d.maskedKeys?.google || "",
             openai: d.maskedKeys?.openai || "",
@@ -146,10 +150,14 @@ export default function AdminModelSettingsModal({ isOpen, onClose }: AdminModelS
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-                AI Model & API Key Configuration
+                {configScope === "personal"
+                  ? "My AI Models & Personal Access Tokens"
+                  : "Platform Global AI Model & API Key Configuration"}
               </h2>
               <p className="text-xs text-slate-400">
-                Configure OpenAI, Google Gemini, Meta Llama (Groq), Anthropic Claude, or local Ollama.
+                {configScope === "personal"
+                  ? `Encrypted & isolated for ${scopeOwnerLabel || "your account"}. Your screens and team evaluations use your own saved tokens.`
+                  : "Configure platform-wide OpenAI, Google Gemini, Meta Llama (Groq), Anthropic Claude, or local Ollama."}
               </p>
             </div>
           </div>

@@ -1,15 +1,18 @@
 import { NextResponse } from 'next/server';
-import { getAllCampaigns, saveCampaign, getStorageStatus } from '@/lib/db';
+import { getAllCampaigns, getCampaignBySlug, saveCampaign, getStorageStatus } from '@/lib/db';
 import { Campaign } from '@/types';
-import { isAdminAuthenticated } from '@/lib/admin-auth';
+import { getAuthenticatedUser } from '@/lib/admin-auth';
 
 export async function GET() {
   try {
-    const isAdmin = await isAdminAuthenticated();
-    if (!isAdmin) {
-      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
     }
-    const campaigns = await getAllCampaigns();
+    const allCampaigns = await getAllCampaigns();
+    const campaigns = actor.isSuperAdmin
+      ? allCampaigns
+      : allCampaigns.filter((c) => c.ownerUserId === actor.id);
     const storage = getStorageStatus();
     return NextResponse.json({ success: true, campaigns, storage });
   } catch (error: any) {
@@ -19,9 +22,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const isAdmin = await isAdminAuthenticated();
-    if (!isAdmin) {
-      return NextResponse.json({ success: false, error: 'Only administrators can publish campaigns and share links' }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required to publish campaigns and share links' }, { status: 401 });
     }
     const body = await req.json();
     if (!body.title || !body.domainCategory) {
@@ -29,12 +32,20 @@ export async function POST(req: Request) {
     }
 
     // Generate unique slug if not provided
-    const slug = body.slug 
+    const slug = body.slug
       ? body.slug.toLowerCase().replace(/[^a-z0-9-_]/g, '-')
       : body.title.toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0, 30) + '-' + Math.floor(Math.random() * 1000);
 
+    const existing = await getCampaignBySlug(slug);
+    if (existing && !actor.isSuperAdmin && existing.ownerUserId && existing.ownerUserId !== actor.id) {
+      return NextResponse.json(
+        { success: false, error: 'A campaign with this slug is owned by another user.' },
+        { status: 403 }
+      );
+    }
+
     const campaign: Campaign = {
-      id: body.id || `camp-${Date.now()}`,
+      id: body.id || existing?.id || `camp-${Date.now()}`,
       slug,
       title: body.title,
       domainCategory: body.domainCategory,
@@ -68,8 +79,12 @@ export async function POST(req: Request) {
       assignedModelId: body.assignedModelId || '',
       ollamaModelTag: body.ollamaModelTag || '',
       ollamaBaseUrl: body.ollamaBaseUrl || '',
+      ownerUserId: existing?.ownerUserId || actor.id,
+      ownerName: existing?.ownerName || actor.name,
+      ownerEmail: existing?.ownerEmail || actor.email,
+      ownerTeam: existing?.ownerTeam || actor.teamName,
       status: body.status || 'active',
-      createdAt: body.createdAt || new Date().toISOString(),
+      createdAt: body.createdAt || existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
 

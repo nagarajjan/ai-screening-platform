@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callConfiguredAI } from "@/lib/ai-client";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getAuthenticatedUser } from "@/lib/admin-auth";
 
 interface GenerateBlueprintRequest {
   domainCategory: string;
@@ -12,8 +12,9 @@ interface GenerateBlueprintRequest {
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await isAdminAuthenticated())) {
-      return NextResponse.json({ error: "Administrator authentication required" }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
     const body = (await req.json()) as GenerateBlueprintRequest;
     const {
@@ -94,7 +95,13 @@ Screening Objective: ${objective}
 `;
 
     let generated: any = null;
-    const universalResult = await callConfiguredAI(prompt, systemInstruction);
+    const universalResult = await callConfiguredAI(
+      prompt,
+      systemInstruction,
+      undefined,
+      undefined,
+      actor.isSuperAdmin ? undefined : actor.id
+    );
     if (universalResult?.text) {
       try {
         const cleaned = universalResult.text.replace(/```json/gi, "").replace(/```/g, "").trim();

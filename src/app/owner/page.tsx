@@ -24,15 +24,17 @@ import {
   Settings,
   UserCheck,
   Cpu,
-  Lock
+  Lock,
+  Crown
 } from "lucide-react";
 import Link from "next/link";
 import { UseCaseType, ParticipantRosterItem, DescriptionContext, ParticipantPiiConfig } from "@/types";
 import { SUPPORTED_MODELS } from "@/types/models";
 import { SCREENING_TEMPLATES, ScreeningTemplateDefinition } from "@/lib/templates-catalog";
 import AdminModelSettingsModal from "@/components/AdminModelSettingsModal";
-import AdminAuthGate from "@/components/AdminAuthGate";
+import AdminAuthGate, { useAuthUser } from "@/components/AdminAuthGate";
 import ShareScreeningWorkflow from "@/components/ShareScreeningModal";
+import UserManagementModal from "@/components/UserManagementModal";
 
 const USE_CASE_PRESETS = [
   {
@@ -74,6 +76,7 @@ const USE_CASE_PRESETS = [
 ];
 
 function OwnerStudioContent() {
+  const authUser = useAuthUser();
   const [selectedUseCase, setSelectedUseCase] = useState<UseCaseType>("CANDIDATE_INTERVIEW");
   const [domainCategory, setDomainCategory] = useState(USE_CASE_PRESETS[0].domain);
   const [customDomain, setCustomDomain] = useState("");
@@ -99,6 +102,7 @@ function OwnerStudioContent() {
   const [persistedToCloud, setPersistedToCloud] = useState<boolean>(true);
   const [copied, setCopied] = useState(false);
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
+  const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
 
   // Per-Screening AI Model Binding (Tie Ollama or Paid Cloud Model to this specific screening)
@@ -323,6 +327,9 @@ function OwnerStudioContent() {
           domainCategory: effectiveDomain,
           screeningObjective: objective,
           targetAudienceType: audienceType,
+          ownerUserId: authUser?.id,
+          ownerName: authUser?.name,
+          ownerTeam: authUser?.teamName,
           createdAt: new Date().toISOString(),
         };
         localStorage.setItem(
@@ -440,15 +447,26 @@ function OwnerStudioContent() {
               Select a use-case template, upload Job Descriptions / Product Specs, configure rubrics & grading points, and generate shareable links for participants.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {authUser?.isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsUsersModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-950/45 hover:bg-amber-900/55 text-amber-300 border border-amber-500/40 text-xs font-semibold transition-all shadow-sm"
+                title="Create and manage Normal Users and Super Users"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-400" />
+                <span>Manage Users</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsModelModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-950/50 hover:bg-purple-900/60 text-purple-300 border border-purple-500/40 text-xs font-semibold transition-all shadow-sm"
-              title="Configure OpenAI, Gemini, Llama, Anthropic and API Keys"
+              title="Configure AI Models and Personal/Platform Access Tokens"
             >
               <Settings className="w-3.5 h-3.5 text-purple-400" />
-              <span>AI Models & API Keys</span>
+              <span>{authUser?.isSuperAdmin ? "AI Models & API Keys" : "My AI Models & Tokens"}</span>
             </button>
             <Link
               href="/owner/dashboard"
@@ -1214,6 +1232,14 @@ function OwnerStudioContent() {
           isOpen={isModelModalOpen}
           onClose={() => setIsModelModalOpen(false)}
         />
+
+        {/* Super User: Team & Account Management */}
+        {authUser?.isSuperAdmin && (
+          <UserManagementModal
+            isOpen={isUsersModalOpen}
+            onClose={() => setIsUsersModalOpen(false)}
+          />
+        )}
       </div>
     </div>
   );

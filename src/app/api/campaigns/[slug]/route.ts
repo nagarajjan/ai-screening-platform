@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCampaignBySlug, deleteCampaign } from '@/lib/db';
-import { isAdminAuthenticated } from '@/lib/admin-auth';
+import { getAuthenticatedUser } from '@/lib/admin-auth';
 
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -22,11 +22,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
-    const isAdmin = await isAdminAuthenticated();
-    if (!isAdmin) {
-      return NextResponse.json({ success: false, error: 'Administrator authentication required' }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
     }
     const { slug } = await params;
+    const existing = await getCampaignBySlug(slug);
+    if (!existing) {
+      return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
+    }
+    if (!actor.isSuperAdmin && existing.ownerUserId !== actor.id) {
+      return NextResponse.json({ success: false, error: 'You can only delete your own campaigns' }, { status: 403 });
+    }
     const deleted = await deleteCampaign(slug);
     if (!deleted) {
       return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });

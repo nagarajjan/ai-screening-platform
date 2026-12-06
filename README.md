@@ -40,5 +40,6 @@ Open:
 - [Complete User Manual](docs/USER_MANUAL.md) — Step-by-step instructions for every Administrator, Candidate, and Stakeholder workflow.
 - [System Architecture](docs/ARCHITECTURE.md) — PII isolation, Admin authentication, per-screening Ollama/Cloud routing, voice capture, and persistence.
 - [Cloud & Server Deployment](docs/CLOUD_DEPLOYMENT.md) — Vercel (with Upstash Redis KV), HostGator (`thenewgeninfotech.com`), GCP Cloud Run, AWS App Runner, and Azure.
+- [Multi-Environment Vercel & Multi-User RBAC Guide](docs/MULTI_ENVIRONMENT_VERCEL.md) — Hosting 2+ completely isolated Vercel environments and managing Super Users, Normal Users, and personal AI access tokens.
 - [Templates & Schemas](docs/TEMPLATES.md) — Built-in templates, JSON blueprints, PII config, and ASR normalization pairs.
 - [Testing Guide](docs/TESTING_GUIDE.md) — Step-by-step verification tests across all roles and security boundaries.

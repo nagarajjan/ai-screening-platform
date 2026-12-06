@@ -30,13 +30,16 @@ import {
   Send,
   BadgeCheck,
   X,
+  Crown,
 } from 'lucide-react';
 import { Campaign, Session, ScreeningReport } from '@/types';
 import AdminModelSettingsModal from '@/components/AdminModelSettingsModal';
-import AdminAuthGate from '@/components/AdminAuthGate';
+import AdminAuthGate, { useAuthUser } from '@/components/AdminAuthGate';
 import ShareScreeningWorkflow from '@/components/ShareScreeningModal';
+import UserManagementModal from '@/components/UserManagementModal';
 
 function OwnerDashboardContent() {
+  const authUser = useAuthUser();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [reports, setReports] = useState<ScreeningReport[]>([]);
@@ -47,6 +50,7 @@ function OwnerDashboardContent() {
   // Filters & Grouping
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [selectedOwnerFilter, setSelectedOwnerFilter] = useState<string>('ALL');
   const [dateFilter, setDateFilter] = useState<'ALL' | 'TODAY' | '7D' | '30D'>('ALL');
   const [sortBy, setSortBy] = useState<'NEWEST' | 'OLDEST' | 'CATEGORY' | 'STATUS'>('NEWEST');
   const [groupByCategory, setGroupByCategory] = useState<boolean>(false);
@@ -55,6 +59,7 @@ function OwnerDashboardContent() {
   // UI Modals
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
+  const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
   const [inviteModalCampaign, setInviteModalCampaign] = useState<{
     title: string;
     slug: string;
@@ -89,8 +94,11 @@ function OwnerDashboardContent() {
         if (typeof window !== 'undefined') {
           try {
             const localCampaigns: Campaign[] = JSON.parse(localStorage.getItem('ai_screening_local_campaigns') || '[]');
+            const activeUserId = data.currentUser?.id || authUser?.id;
+            const activeIsSuperAdmin = data.currentUser ? data.currentUser.isSuperAdmin : authUser?.isSuperAdmin;
             for (const lc of localCampaigns) {
-              if (!serverCampaigns.some(sc => sc.slug.toLowerCase() === lc.slug.toLowerCase())) {
+              const belongsToUser = activeIsSuperAdmin || (activeUserId && lc.ownerUserId === activeUserId);
+              if (belongsToUser && !serverCampaigns.some(sc => sc.slug.toLowerCase() === lc.slug.toLowerCase())) {
                 serverCampaigns = [lc, ...serverCampaigns];
               }
             }
@@ -218,9 +226,28 @@ function OwnerDashboardContent() {
       const report = reports.find((r) => r.sessionId === sess.id);
       const category = camp?.domainCategory || 'General Assessment';
       const campaignTitle = camp?.title || sess.campaignSlug;
-      return { sess, camp, report, category, campaignTitle };
+      const ownerLabel =
+        sess.ownerName ||
+        report?.ownerName ||
+        camp?.ownerName ||
+        (sess.ownerUserId || camp?.ownerUserId ? 'Team User' : 'System / Super User');
+      const ownerId = report?.ownerUserId || sess.ownerUserId || camp?.ownerUserId || 'super-admin';
+      return { sess, camp, report, category, campaignTitle, ownerLabel, ownerId };
     });
   }, [sessions, campaigns, reports]);
+
+  const availableOwners = useMemo(() => {
+    const map = new Map<string, string>();
+    enrichedSessions.forEach((item) => {
+      map.set(item.ownerId, item.ownerLabel);
+    });
+    campaigns.forEach((c) => {
+      if (c.ownerUserId) {
+        map.set(c.ownerUserId, c.ownerName || c.ownerEmail || 'Team User');
+      }
+    });
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [enrichedSessions, campaigns]);
 
   const availableCategories = useMemo(() => {
     const cats = new Set<string>();
@@ -239,9 +266,10 @@ function OwnerDashboardContent() {
   // Apply Search + Status + Category + Date + Sort
   const filteredItems = useMemo(() => {
     const now = Date.now();
-    const list = enrichedSessions.filter(({ sess, category, campaignTitle, report }) => {
+    const list = enrichedSessions.filter(({ sess, category, campaignTitle, report, ownerId }) => {
       if (selectedStatus !== 'ALL' && sess.status !== selectedStatus) return false;
       if (selectedCategory !== 'ALL' && category !== selectedCategory) return false;
+      if (selectedOwnerFilter !== 'ALL' && ownerId !== selectedOwnerFilter) return false;
 
       if (dateFilter !== 'ALL') {
         const ts = new Date(sess.completedAt || sess.createdAt).getTime();
@@ -272,7 +300,7 @@ function OwnerDashboardContent() {
       const tB = new Date(b.sess.completedAt || b.sess.createdAt).getTime();
       return sortBy === 'OLDEST' ? tA - tB : tB - tA;
     });
-  }, [enrichedSessions, selectedStatus, selectedCategory, dateFilter, searchQuery, sortBy]);
+  }, [enrichedSessions, selectedStatus, selectedCategory, selectedOwnerFilter, dateFilter, searchQuery, sortBy]);
 
   const groupedByCategory = useMemo(() => {
     const map: Record<string, typeof filteredItems> = {};
@@ -283,7 +311,7 @@ function OwnerDashboardContent() {
     return map;
   }, [filteredItems]);
 
-  const renderSessionRow = ({ sess, camp, report, category, campaignTitle }: (typeof enrichedSessions)[0]) => {
+  const renderSessionRow = ({ sess, camp, report, category, campaignTitle, ownerLabel }: (typeof enrichedSessions)[0]) => {
     const dt = new Date(sess.completedAt || sess.createdAt);
     const dateStr = dt.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
     const timeStr = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -333,7 +361,14 @@ function OwnerDashboardContent() {
             )}
           </div>
 
-          <div className="text-xs text-slate-300 font-medium">{campaignTitle}</div>
+          <div className="text-xs text-slate-300 font-medium flex flex-wrap items-center gap-2">
+            <span>{campaignTitle}</span>
+            {authUser?.isSuperAdmin && (
+              <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/25">
+                Owner: {ownerLabel}
+              </span>
+            )}
+          </div>
 
           <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1">
@@ -463,11 +498,19 @@ function OwnerDashboardContent() {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 mb-2">
             <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Administrator Workflow & Executive Command Center</span>
+            <span>
+              {authUser?.isSuperAdmin
+                ? 'Super User — Global Screening & Report Command Center'
+                : `${authUser?.teamName || authUser?.name || 'Team'} — Isolated Screening Workspace`}
+            </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white">Admin Screening & Report Dashboard</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">
+            {authUser?.isSuperAdmin ? 'Admin Screening & Report Dashboard' : 'My Team Screenings & Reports'}
+          </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Share screening links via Email, Text, or WhatsApp, track participant completion status, and review, download, or share verified reports.
+            {authUser?.isSuperAdmin
+              ? 'Manage all user accounts, campaigns, AI keys, share links, and verified diagnostic reports across the environment.'
+              : 'Create your own screens, configure your personal AI model tokens, invite your team, and review reports scoped to your workspace.'}
           </p>
           {storageStatus && (
             <div
@@ -483,14 +526,24 @@ function OwnerDashboardContent() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {authUser?.isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsUsersModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-950/45 hover:bg-amber-900/55 text-amber-300 border border-amber-500/40 text-xs font-semibold transition-all shadow-sm"
+            >
+              <Crown className="w-4 h-4 text-amber-400" />
+              <span>Manage Users</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsModelModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-950/50 hover:bg-purple-900/60 text-purple-300 border border-purple-500/40 text-xs font-semibold transition-all shadow-sm"
           >
             <Cpu className="w-4 h-4 text-purple-400" />
-            <span>AI Models & API Keys</span>
+            <span>{authUser?.isSuperAdmin ? 'AI Models & API Keys' : 'My AI Models & Tokens'}</span>
           </button>
           <Link
             href="/owner"
@@ -713,8 +766,8 @@ function OwnerDashboardContent() {
             </div>
           </div>
 
-          {/* Search + Category + Date + Sort Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          {/* Search + Category + Owner (Super Admin) + Date + Sort Controls */}
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${authUser?.isSuperAdmin ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-2.5`}>
             <div className="lg:col-span-2 relative">
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
               <input
@@ -725,6 +778,21 @@ function OwnerDashboardContent() {
                 className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
               />
             </div>
+
+            {authUser?.isSuperAdmin && (
+              <select
+                value={selectedOwnerFilter}
+                onChange={(e) => setSelectedOwnerFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500"
+              >
+                <option value="ALL">All Owners / Teams</option>
+                {availableOwners.map((ow) => (
+                  <option key={ow.id} value={ow.id}>
+                    {ow.label}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <select
               value={selectedCategory}
@@ -907,6 +975,14 @@ function OwnerDashboardContent() {
         isOpen={isModelModalOpen}
         onClose={() => setIsModelModalOpen(false)}
       />
+
+      {/* Super User: User & Role Management Modal */}
+      {authUser?.isSuperAdmin && (
+        <UserManagementModal
+          isOpen={isUsersModalOpen}
+          onClose={() => setIsUsersModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

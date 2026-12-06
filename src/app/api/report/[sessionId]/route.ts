@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId, saveScreeningReport } from '@/lib/db';
-import { createReportShareToken, isAdminAuthenticated, verifyReportShareToken } from '@/lib/admin-auth';
+import { createReportShareToken, getAuthenticatedUser, verifyReportShareToken } from '@/lib/admin-auth';
 import { buildInsightFactors, buildDynamicRecommendationsAndRoadmap } from '@/lib/insight-factors';
 import fs from 'fs';
 import path from 'path';
@@ -25,7 +25,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
     const { searchParams } = new URL(req.url);
     const shareTokenParam = searchParams.get('shareToken');
 
-    const isAdmin = await isAdminAuthenticated();
+    const actor = await getAuthenticatedUser();
+    const isAdmin = Boolean(actor);
     const isStakeholder = verifyReportShareToken(sessionId, shareTokenParam);
 
     if (!isAdmin && !isStakeholder) {
@@ -171,6 +172,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
 
     if (!report && !session) {
       return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+    }
+
+    if (actor && !actor.isSuperAdmin && !isStakeholder) {
+      const resourceOwnerId = report?.ownerUserId || session?.ownerUserId || campaign?.ownerUserId;
+      if (resourceOwnerId !== actor.id) {
+        return NextResponse.json(
+          { error: 'You only have permission to view reports belonging to your own screens.' },
+          { status: 403 }
+        );
+      }
     }
 
     const intake = report?.participantIntake || session?.participantIntake;
@@ -358,8 +369,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   try {
-    if (!(await isAdminAuthenticated())) {
-      return NextResponse.json({ error: 'Only an Administrator can verify or modify reports.' }, { status: 401 });
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ error: 'Authentication required to verify or modify reports.' }, { status: 401 });
     }
     const { sessionId } = await params;
     const body = await req.json();
@@ -369,9 +381,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ sessio
       return NextResponse.json({ error: 'Report not found' }, { status: 404 });
     }
 
+    if (!actor.isSuperAdmin) {
+      const session = await getSessionById(sessionId);
+      const campaignSlug = session?.campaignSlug || existingReport.campaignSlug;
+      const campaign = campaignSlug ? await getCampaignBySlug(campaignSlug) : null;
+      const resourceOwnerId = existingReport.ownerUserId || session?.ownerUserId || campaign?.ownerUserId;
+      if (resourceOwnerId !== actor.id) {
+        return NextResponse.json(
+          { error: 'You can only verify reports belonging to your own screens.' },
+          { status: 403 }
+        );
+      }
+    }
+
     const updatedVerification = {
       verified: body.verified !== undefined ? Boolean(body.verified) : true,
-      verifiedBy: body.verifiedBy || 'Administrator',
+      verifiedBy: body.verifiedBy || actor.name || 'Administrator',
       verifiedAt: new Date().toISOString(),
       adminNotes: typeof body.adminNotes === 'string' ? body.adminNotes : existingReport.adminVerification?.adminNotes || '',
     };
