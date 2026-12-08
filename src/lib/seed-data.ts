@@ -703,5 +703,253 @@ export const SEED_CAMPAIGNS: Campaign[] = [
     status: 'active',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'seed-ai-compliance-05',
+    slug: 'ai-compliance-customer-expectation',
+    title: 'AI Compliance Platform — Customer Expectation & Fine-Tuning Survey',
+    domainCategory: 'Enterprise AI Compliance SaaS / Product Fine-Tuning',
+    useCaseType: 'PRODUCT_CUSTOMER_SURVEY',
+    allowedModalities: 'BOTH',
+    defaultModality: 'VOICE',
+    screeningObjective:
+      'Capture customer expectations, UI/UX friction, RAG citation & report accuracy feedback, JEV cost-routing value, and security/deployment blockers to fine-tune the AI Compliance Platform.',
+    agentPersona: {
+      name: 'Elena (Compliance Product Strategy AI)',
+      tone: 'Consultative, product-savvy, analytical, and compliance-aware',
+      greeting:
+        'Welcome! Thank you for helping us fine-tune the AI Compliance Platform. I will walk you through six focused questions covering your workflow expectations, RAG citation & report accuracy, JEV cost routing, security/deployment fit, and top feature priorities.'
+    },
+    targetAudienceType: 'Compliance Officers, Risk Analysts, IT Admins & Sandbox Evaluators',
+    audienceBackgroundDetails: {
+      inclusionRules: [
+        'Active users, enterprise evaluators, IT/security reviewers, or compliance stakeholders using AI Compliance Platform',
+        'Able to assess RAG Q&A, report templates, Compliance Sandbox, JEV cost router, RBAC, or deployment readiness'
+      ],
+      exclusionRules: [],
+      demographics: 'Compliance, Legal, AML/Trade Finance, IT/InfoSec, and Executive stakeholders across regulated industries',
+      eligibilityConstraints: 'Optional PII masking protects respondent identity while capturing industry sector and deployment insights.'
+    },
+    piiConfig: {
+      collectEmail: true,
+      collectAge: true,
+      collectCountry: true,
+      collectPhone: false,
+      collectRace: false,
+      collectGender: false,
+      hidePiiFromAiAndReports: true
+    },
+    gatekeeperQuestions: [
+      {
+        id: 'gk_respondent_view',
+        question: 'Which role or perspective best represents how you use or evaluate the AI Compliance Platform?',
+        type: 'dropdown',
+        options: [
+          'Compliance / Legal / Audit Lead',
+          'Risk / AML / Trade Finance Analyst',
+          'IT / Security / Platform Admin',
+          'Executive Buyer / Management',
+          'Prospective Customer / Sandbox Evaluator'
+        ],
+        required: true
+      },
+      {
+        id: 'gk_market_segment',
+        question: 'Primary Industry & Regulatory Pack Relevant to Your Team:',
+        type: 'dropdown',
+        options: [
+          'Banking, FinTech & AML / UBO',
+          'Trade Finance (UCP 600 / SWIFT MT700)',
+          'Healthcare & Pharma (HIPAA)',
+          'Cloud SaaS, Privacy & AI Gov (SOC 2 / GDPR)',
+          'MESA Sovereignty (PDPL / DPDPA)',
+          'Insurance, Legal, Energy or Defense'
+        ],
+        required: true
+      },
+      {
+        id: 'gk_adoption_status',
+        question: 'Current Stage with the AI Compliance Platform:',
+        type: 'dropdown',
+        options: [
+          'Active Daily / Production User',
+          'Testing Local Demo or Compliance Sandbox',
+          'Evaluating for Enterprise Purchase / POC',
+          'IT / Security / Infrastructure Reviewer',
+          'Partner / Reseller Stakeholder'
+        ],
+        required: true
+      },
+      {
+        id: 'gk_growth_focus',
+        question: 'Top Fine-Tuning Priorities You Want Us to Improve (Select all that apply):',
+        type: 'multi_select',
+        options: [
+          'RAG Citation Accuracy & Multi-Doc Reasoning',
+          'UI/UX Simplicity & Guided Onboarding',
+          'Automated Audit Report Templates (PDF/DOCX/MD)',
+          'Zero-Retention Compliance Sandbox Experience',
+          'JEV Router Cost Control & Admin Model Lock',
+          'Hybrid PII Vault, SSO/RBAC & Docker Setup'
+        ],
+        required: true
+      }
+    ],
+    insightCategories: [
+      'Customer View & Platform Expectations',
+      'RAG Citations, Templates & Audit Product Fit',
+      'JEV Multi-Model Routing, Cost & Competitive Edge',
+      'Privacy, RBAC, Hybrid PII & Deployment Readiness',
+      'Development Growth, Integrations & Feature Gaps',
+      'Adoption Outlook & Fine-Tuning Priorities'
+    ],
+    questions: [
+      {
+        id: 'comp_ft_q1_expectations',
+        category: 'Customer View & Platform Expectations',
+        questionText:
+          'When using or reviewing the AI Compliance Platform across Document Upload, RAG Query, Reports, Compliance Sandbox, and Cost Dashboards, which expectations does it meet well today—and where does the UI or daily workflow fall short?',
+        validationRule:
+          'Respondent must identify concrete platform expectations met or missed across specific tabs, usability, or compliance workflows.',
+        isMandatory: true,
+        maxPoints: 20,
+        positiveSignals: [
+          'Clear UX strengths cited',
+          'Specific workflow expectation benchmark',
+          'Actionable UI or navigation feedback'
+        ],
+        negativeSignals: [
+          'Severe UI confusion or unworkable workflow',
+          'Major mismatch vs core compliance expectations'
+        ],
+        followUpHint: 'Which specific screen or workflow (Documents, Query, Reports, Sandbox, or Cost Dashboard) fell closest to or furthest from your expectations?'
+      },
+      {
+        id: 'comp_ft_q2_rag_product_fit',
+        category: 'RAG Citations, Templates & Audit Product Fit',
+        questionText:
+          'Thinking about ChromaDB RAG Q&A, inline source chunk citations, threshold charts, and generated audit reports (such as AML/UBO, Trade Finance UCP 600, HIPAA, or SOC 2): how accurate and audit-ready are the outputs, and what needs fine-tuning?',
+        validationRule:
+          'Respondent must assess RAG grounding, citation precision, or report template quality with concrete strengths or accuracy gaps.',
+        isMandatory: true,
+        maxPoints: 20,
+        positiveSignals: [
+          'Trust in inline chunk citations',
+          'Report templates save analyst hours',
+          'Specific prompt/chunking/template improvement idea'
+        ],
+        negativeSignals: [
+          'Citation mismatches or missing document context',
+          'Reports unusable without heavy manual rewrite'
+        ],
+        followUpHint: 'Did inline chunk citations and Markdown/PDF/DOCX audit templates cover the regulatory detail your reviewers require?'
+      },
+      {
+        id: 'comp_ft_q3_jev_competitive_edge',
+        category: 'JEV Multi-Model Routing, Cost & Competitive Edge',
+        questionText:
+          'How well do the JEV 3-tier cost router, Admin Model Lock, and RBAC Cost Dashboards differentiate the platform against competitors—and what adjustments do you expect for model quality, Ollama local inference, or token cost transparency?',
+        validationRule:
+          'Respondent must evaluate JEV routing, model governance, or cost visibility relative to expectations or rival tools.',
+        isMandatory: true,
+        maxPoints: 15,
+        positiveSignals: [
+          'Strong cost-governance differentiation',
+          'Values Tier 1 local vs Tier 3 reasoning split',
+          'Clear suggestion on routing rules or cost attribution'
+        ],
+        negativeSignals: [
+          'Routing sends complex queries to weak models',
+          'Cost metrics unclear or uncompetitive vs rivals'
+        ],
+        followUpHint: 'How did the balance between local Ollama zero-cost routing and cloud Tier 2/3 models match your accuracy and budget goals?'
+      },
+      {
+        id: 'comp_ft_q4_security_deployment',
+        category: 'Privacy, RBAC, Hybrid PII & Deployment Readiness',
+        questionText:
+          'Evaluating enterprise trust—Zero-Retention Compliance Sandbox, RBAC groups, Hybrid PII tokenization vault, and Docker or hardware-locked deployment: what security assurances, authentication needs (like SSO), or setup friction must be smoothed out?',
+        validationRule:
+          'Respondent must address security, privacy/PII handling, RBAC, or deployment/installation readiness.',
+        isMandatory: true,
+        maxPoints: 15,
+        positiveSignals: [
+          'Confidence in Sandbox or local Ollama privacy',
+          'Clear deployment/SSO/Hybrid PII requirement',
+          'Concrete Docker or onboarding friction noted'
+        ],
+        negativeSignals: [
+          'Blocking InfoSec concern (missing SSO/audit export)',
+          'Complex installation or licensing friction'
+        ],
+        followUpHint: 'What single security control, SSO integration, or Docker setup improvement would make InfoSec approval faster?'
+      },
+      {
+        id: 'comp_ft_q5_development_growth',
+        category: 'Development Growth, Integrations & Feature Gaps',
+        questionText:
+          'Looking ahead 30 to 90 days, which missing product capabilities or integrations—such as SharePoint/S3 connectors, automated scheduled audits, SIEM/Jira remediation workflows, or custom rule builders—would make fine-tuning most valuable for your team?',
+        validationRule:
+          'Respondent must propose concrete feature enhancements, connectors, or UX refinements tied to operational value.',
+        isMandatory: true,
+        maxPoints: 20,
+        positiveSignals: [
+          'Prioritized integration/connector request',
+          'Clear remediation or automation workflow need',
+          'Measurable productivity or ROI lift'
+        ],
+        negativeSignals: [
+          'No clear enhancement direction',
+          'Unresolved core stability defect blocking roadmap'
+        ],
+        followUpHint: 'Which single connector or automation feature would save your compliance analysts the most hours each week?'
+      },
+      {
+        id: 'comp_ft_q6_adoption_outlook',
+        category: 'Adoption Outlook & Fine-Tuning Priorities',
+        questionText:
+          'Overall, how ready are you to standardize on or expand usage of the AI Compliance Platform—and what single fine-tuning fix would deliver the fastest win for your organization?',
+        validationRule:
+          'Respondent must summarize adoption confidence and name the highest-priority fine-tuning action.',
+        isMandatory: false,
+        maxPoints: 10,
+        positiveSignals: [
+          'Clear top fine-tuning catalyst',
+          'Strong readiness to pilot or expand'
+        ],
+        negativeSignals: [
+          'Holding deployment until critical gap is fixed'
+        ],
+        followUpHint: 'If we could ship one fine-tuning fix this month, which change would give you full confidence to expand usage?'
+      }
+    ],
+    asrNormalizationMap: {
+      'jev': 'JEV Router',
+      'jay ee vee': 'JEV Router',
+      'rag': 'RAG',
+      'chroma': 'ChromaDB',
+      'chroma db': 'ChromaDB',
+      'ollama': 'Ollama',
+      'nomic': 'nomic-embed-text',
+      'pii': 'PII',
+      'rbac': 'RBAC',
+      'are back': 'RBAC',
+      'aml': 'AML',
+      'ubo': 'UBO',
+      'you bee oh': 'UBO',
+      'ucp 600': 'UCP 600',
+      'sock two': 'SOC 2',
+      'soc 2': 'SOC 2',
+      'gdpr': 'GDPR',
+      'hipaa': 'HIPAA',
+      'pdpl': 'PDPL',
+      'dpdpa': 'DPDPA',
+      'grc': 'GRC',
+      'free model': 'FreeModel Gateway',
+      'nuitka': 'Nuitka'
+    },
+    status: 'active',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   }
 ];
