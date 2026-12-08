@@ -54,6 +54,7 @@ import {
   ParticipantIntakeData,
   ReportInsightFactors,
 } from "@/types";
+import { coerceDisplayText, coerceStringList } from "@/lib/insight-factors";
 import AdminAuthGate from "@/components/AdminAuthGate";
 
 interface ReportPayload {
@@ -329,7 +330,7 @@ function ScreeningReportContent() {
       `Verdict: ${report.verdict_status?.replace(/_/g, " ")} (${verificationText})`,
       ``,
       `Executive Summary:`,
-      `${report.executive_summary}`,
+      `${coerceDisplayText(report.executive_summary)}`,
       ``,
       `View Full Interactive Report & Charts:`,
       `${stakeholderUrl}`,
@@ -364,7 +365,7 @@ function ScreeningReportContent() {
 - **Grading Points Earned:** ${report.totalPointsEarned ?? "N/A"} / ${report.totalPointsPossible ?? "N/A"} (${report.pointsPercentage ?? "N/A"}%)
 
 ### Executive Synthesis
-${report.executive_summary}
+${coerceDisplayText(report.executive_summary)}
 
 ${report.insightFactors ? `## Multi-Factor Insight Summary (Age, Market, Edge, Growth & Gaps)
 - **Strategic Status:** ${report.insightFactors.strategicStatusLabel}
@@ -1075,7 +1076,7 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
               <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> Executive Synthesis
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">
-              {report.executive_summary}
+              {coerceDisplayText(report.executive_summary)}
             </p>
           </div>
 
@@ -1208,13 +1209,13 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
                   className="p-3.5 bg-slate-900/80 rounded-xl border border-emerald-900/40 space-y-1"
                 >
                   <div className="flex items-center justify-between text-xs font-semibold text-emerald-300">
-                    <span>{item.title}</span>
+                    <span>{coerceDisplayText(item.title)}</span>
                     <span className="text-[10px] font-mono text-emerald-400/80">
-                      [{item.category}]
+                      [{coerceDisplayText(item.category)}]
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed italic">
-                    "{item.evidence}"
+                    "{coerceDisplayText(item.evidence)}"
                   </p>
                 </div>
               ))}
@@ -1234,13 +1235,13 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
                   className="p-3.5 bg-slate-900/80 rounded-xl border border-rose-900/40 space-y-1"
                 >
                   <div className="flex items-center justify-between text-xs font-semibold text-rose-300">
-                    <span>{item.title}</span>
+                    <span>{coerceDisplayText(item.title)}</span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                      {item.severity}
+                      {coerceDisplayText(item.severity)}
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    {item.detail}
+                    {coerceDisplayText(item.detail)}
                   </p>
                 </div>
               ))}
@@ -1268,29 +1269,29 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                    {cat.category}
+                    {coerceDisplayText(cat.category)}
                   </h3>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-extrabold text-indigo-300">
                       {cat.score}/100
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                      {cat.risk_or_confidence_label}
+                      {coerceDisplayText(cat.risk_or_confidence_label)}
                     </span>
                   </div>
                 </div>
 
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  {cat.digested_narrative}
+                  {coerceDisplayText(cat.digested_narrative)}
                 </p>
 
-                {cat.key_entities_and_metrics?.length > 0 && (
+                {coerceStringList(cat.key_entities_and_metrics).length > 0 && (
                   <div className="pt-2 border-t border-slate-850">
                     <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">
                       Key Metrics & Entities
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {cat.key_entities_and_metrics.map((ent, i) => (
+                      {coerceStringList(cat.key_entities_and_metrics).map((ent, i) => (
                         <span
                           key={i}
                           className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300"

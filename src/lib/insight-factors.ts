@@ -128,7 +128,7 @@ function pickCategoryScore(
 function firstNonEmpty(...values: Array<unknown>): string {
   for (const val of values) {
     if (Array.isArray(val) && val.length > 0) {
-      return val.map(String).join(", ");
+      return val.map(coerceDisplayText).filter(Boolean).join(", ");
     }
     if (typeof val === "string" && val.trim().length > 0) {
       return val.trim();
@@ -138,6 +138,64 @@ function firstNonEmpty(...values: Array<unknown>): string {
     }
   }
   return "";
+}
+
+/**
+ * Safely converts arbitrary LLM JSON values (strings, { headline, key_findings }, arrays, or nested objects)
+ * into clean readable text so React never crashes with Minified React Error #31.
+ */
+export function coerceDisplayText(val: unknown): string {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "string") return val.trim();
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (Array.isArray(val)) {
+    return val.map((item) => coerceDisplayText(item)).filter(Boolean).join("\n• ");
+  }
+  if (typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    const headline =
+      typeof obj.headline === "string"
+        ? obj.headline.trim()
+        : typeof obj.summary === "string"
+        ? obj.summary.trim()
+        : typeof obj.overview === "string"
+        ? obj.overview.trim()
+        : typeof obj.text === "string"
+        ? obj.text.trim()
+        : typeof obj.title === "string"
+        ? obj.title.trim()
+        : "";
+    const findingsRaw = obj.key_findings || obj.findings || obj.bullets || obj.points;
+    const findings = Array.isArray(findingsRaw)
+      ? findingsRaw.map((f) => coerceDisplayText(f)).filter(Boolean)
+      : [];
+
+    if (headline || findings.length > 0) {
+      const parts: string[] = [];
+      if (headline) parts.push(headline);
+      if (findings.length > 0) {
+        parts.push(findings.map((f) => `• ${f}`).join("\n"));
+      }
+      return parts.join("\n\n");
+    }
+
+    const entries = Object.entries(obj)
+      .map(([k, v]) => {
+        const txt = coerceDisplayText(v);
+        return txt ? `${k.replace(/_/g, " ")}: ${txt}` : "";
+      })
+      .filter(Boolean);
+    return entries.join(" | ");
+  }
+  return String(val);
+}
+
+export function coerceStringList(val: unknown): string[] {
+  if (!Array.isArray(val)) {
+    const single = coerceDisplayText(val);
+    return single ? [single] : [];
+  }
+  return val.map((item) => coerceDisplayText(item)).filter(Boolean);
 }
 
 export function buildInsightFactors(input: InsightFactorInput): ReportInsightFactors {
@@ -684,5 +742,61 @@ export function buildDynamicRecommendationsAndRoadmap(params: {
     strategicOptions: defaultOptions.map((fb, idx) => mergeOption(aiOptions[idx], fb)),
     progressiveRoadmap: defaultRoadmap.map((fb, idx) => mergeRoadmap(aiRoadmap[idx], fb)),
   };
+}
+
+export interface TurnSummarySource {
+  insightCategory: string;
+  rawInput?: string;
+  digestedSummary?: string;
+  extractedEntities?: string[];
+  pointsAwarded?: number;
+  maxPoints?: number;
+  scoringExplanation?: string;
+}
+
+/**
+ * Builds deterministic positive indicators, negative risk/gap indicators, and category breakdowns
+ * from graded question turns whenever the LLM omits or returns empty arrays.
+ */
+export function buildFallbackReportSections(turns: TurnSummarySource[]) {
+  const positiveIndicators = turns
+    .filter((t) => (t.pointsAwarded ?? 0) >= (t.maxPoints || 20) * 0.7)
+    .map((t) => ({
+      title: `Demonstrated ${t.insightCategory}`,
+      evidence: coerceDisplayText(t.rawInput || t.digestedSummary || "").slice(0, 180) || "Validated response captured.",
+      category: t.insightCategory || "General",
+    }));
+
+  const negativeIndicators = turns
+    .filter((t) => (t.pointsAwarded ?? 0) < (t.maxPoints || 20) * 0.7)
+    .map((t) => ({
+      title: `Elaboration Area in ${t.insightCategory}`,
+      detail:
+        coerceDisplayText(t.scoringExplanation) ||
+        `Additional depth recommended for ${t.insightCategory}.`,
+      severity: "LOW" as const,
+    }));
+
+  const categoryInsights = Array.from(new Set(turns.map((t) => t.insightCategory || "General"))).map(
+    (cat) => {
+      const catTurns = turns.filter((t) => (t.insightCategory || "General") === cat);
+      const catEarned = catTurns.reduce((s, t) => s + (t.pointsAwarded ?? 0), 0);
+      const catMax = catTurns.reduce((s, t) => s + (t.maxPoints || 20), 0);
+      const catPct = catMax > 0 ? Math.round((catEarned / catMax) * 100) : 80;
+      return {
+        category: cat,
+        score: catPct,
+        risk_or_confidence_label: catPct >= 75 ? "High Confidence" : "Moderate Verification",
+        digested_narrative:
+          catTurns.map((t) => coerceDisplayText(t.digestedSummary)).filter(Boolean).join(" ") ||
+          "Responses evaluated against pillar rubric.",
+        key_entities_and_metrics: coerceStringList(
+          catTurns.flatMap((t) => t.extractedEntities || [])
+        ).slice(0, 5),
+      };
+    }
+  );
+
+  return { positiveIndicators, negativeIndicators, categoryInsights };
 }
 

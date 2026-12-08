@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { saveScreeningReport, saveTranscriptTurn, getStorageStatus, getCampaignBySlug, getSessionById } from "@/lib/db";
 import { QuestionScorecard } from "@/types";
 import { callConfiguredAI } from "@/lib/ai-client";
-import { buildInsightFactors, buildDynamicRecommendationsAndRoadmap } from "@/lib/insight-factors";
+import {
+  buildInsightFactors,
+  buildDynamicRecommendationsAndRoadmap,
+  buildFallbackReportSections,
+  coerceDisplayText,
+  coerceStringList,
+} from "@/lib/insight-factors";
 
 interface DigestedTurn {
   turnIndex: number;
@@ -144,11 +150,14 @@ Synthesize Stage 1 gatekeeper checks, Stage 2 validated screening turns, and the
 
 Total Points Earned: ${totalPointsEarned} / ${totalPointsPossible} (${pointsPercentage}%).
 
-Guidelines:
-1. Provide a qualitative "overall_score" (0-100) reflecting analytical depth and strategic fit.
-2. Ground all positive indicators and negative gaps strictly in transcript evidence.
-3. Formulate 3 distinct strategic decision options (Option A Recommended, Option B Conditional, Option C Alternative) with explicit "timeline", "priority", "owner", "trade_offs", "expected_outcome_kpi", "recommended_actions", and "dimension_impacts" (array of { "dimension", "current_value", "target_value", "segment_focus" }), plus a 3-horizon "progressive_roadmap" with { "phase", "timeframe", "owner", "focus_dimensions", "target_kpi", "objectives" }.
-4. Include an "insight_factors" JSON object summarizing multi-factor survey intelligence segmented by:
+Guidelines (return valid JSON matching these exact top-level keys):
+1. "verdict_status": string (e.g., "HIGHLY_QUALIFIED_LOW_RISK", "QUALIFIED_WITH_CAVEATS", or "HIGH_ALIGNMENT_GROWTH_READY") and "overall_score" (number 0-100) reflecting analytical depth and strategic fit.
+2. "executive_summary": a single plain text string (do NOT return an object) summarizing key outcomes, strengths, and critical gaps.
+3. "positive_indicators": array of { "title": string, "evidence": string, "category": string } grounded strictly in transcript evidence.
+4. "negative_indicators_and_gaps": array of { "title": string, "detail": string, "severity": "LOW" | "MODERATE" | "HIGH" } grounded strictly in transcript evidence.
+5. "category_insights": array of { "category": string, "score": number (0-100), "risk_or_confidence_label": string, "digested_narrative": string, "key_entities_and_metrics": string[] }.
+6. "strategic_options": 3 distinct strategic decision options (Option A Recommended, Option B Conditional, Option C Alternative) with explicit "option_label", "fit_tag", "timeline", "priority", "owner", "trade_offs", "expected_outcome_kpi", "rationale", "recommended_actions" (string[]), and "dimension_impacts" (array of { "dimension", "current_value", "target_value", "segment_focus" }), plus a 3-horizon "progressive_roadmap" with { "phase", "timeframe", "owner", "focus_dimensions", "target_kpi", "objectives" }.
+7. "insight_factors": JSON object summarizing multi-factor survey intelligence segmented by:
    - "age_cohort": respondent age cohort bracket & implication summary ("age_cohort_summary")
    - "market_region" & "market_segment": market geography and industry sector
    - "respondent_view" & "adoption_status": perspective (customer vs business owner vs product team) and current adoption status
@@ -211,38 +220,49 @@ ${JSON.stringify(questionScorecards, null, 2)}
       }
     }
 
-    // Dynamic campaign-grounded synthesis based on actual user answers
-    if (!compiledReport || !compiledReport.executive_summary) {
-      const isQualified = pointsPercentage >= 70;
-      const reportActor = hidePii ? anonymizedLabel : (candidateName || participantIntake?.displayName || "Participant");
-      compiledReport = {
-        verdict_status: isQualified ? "HIGHLY_QUALIFIED_LOW_RISK" : "QUALIFIED_WITH_CAVEATS",
-        overall_score: Math.max(pointsPercentage, 75),
-        executive_summary: `${reportActor} completed the ${campaign.title} evaluation across ${uniqueTurns.length} questions, achieving ${totalPointsEarned} out of ${totalPointsPossible} points (${pointsPercentage}%). Key evidence was captured across ${Array.from(new Set(uniqueTurns.map(t => t.insightCategory))).join(", ")}.`,
-        positive_indicators: uniqueTurns.filter(t => (t.pointsAwarded || 0) >= (t.maxPoints || 25) * 0.7).map(t => ({
-          title: `Demonstrated ${t.insightCategory}`,
-          evidence: t.rawInput.slice(0, 150),
-          category: t.insightCategory
-        })),
-        negative_indicators_and_gaps: uniqueTurns.filter(t => (t.pointsAwarded || 0) < (t.maxPoints || 25) * 0.7).map(t => ({
-          title: `Elaboration Area in ${t.insightCategory}`,
-          detail: t.scoringExplanation || `Additional depth recommended for ${t.insightCategory}.`,
-          severity: "LOW" as const
-        })),
-        category_insights: Array.from(new Set(uniqueTurns.map(t => t.insightCategory))).map(cat => {
-          const catTurns = uniqueTurns.filter(t => t.insightCategory === cat);
-          const catEarned = catTurns.reduce((s, t) => s + (t.pointsAwarded || 0), 0);
-          const catMax = catTurns.reduce((s, t) => s + (t.maxPoints || 25), 0);
-          const catPct = catMax > 0 ? Math.round((catEarned / catMax) * 100) : 80;
-          return {
-            category: cat,
-            score: catPct,
-            risk_or_confidence_label: catPct >= 75 ? "High Confidence" : "Moderate Verification",
-            digested_narrative: catTurns.map(t => t.digestedSummary).join(" "),
-            key_entities_and_metrics: catTurns.flatMap(t => t.extractedEntities || []).slice(0, 5)
-          };
-        }),
-      };
+    const fallbackSections = buildFallbackReportSections(uniqueTurns);
+    const isQualified = pointsPercentage >= 70;
+    const reportActor = hidePii ? anonymizedLabel : (candidateName || participantIntake?.displayName || "Participant");
+    const defaultExecutiveSummary = `${reportActor} completed the ${campaign.title} evaluation across ${uniqueTurns.length} questions, achieving ${totalPointsEarned} out of ${totalPointsPossible} points (${pointsPercentage}%). Key evidence was captured across ${Array.from(new Set(uniqueTurns.map(t => t.insightCategory))).join(", ")}.`;
+
+    if (!compiledReport || typeof compiledReport !== "object") {
+      compiledReport = {};
+    }
+
+    compiledReport.verdict_status = coerceDisplayText(compiledReport.verdict_status) || (isQualified ? "HIGHLY_QUALIFIED_LOW_RISK" : "QUALIFIED_WITH_CAVEATS");
+    compiledReport.overall_score = Number(compiledReport.overall_score) || Math.max(pointsPercentage, 75);
+    compiledReport.executive_summary = coerceDisplayText(compiledReport.executive_summary) || defaultExecutiveSummary;
+
+    if (!Array.isArray(compiledReport.positive_indicators) || compiledReport.positive_indicators.length === 0) {
+      compiledReport.positive_indicators = fallbackSections.positiveIndicators;
+    } else {
+      compiledReport.positive_indicators = compiledReport.positive_indicators.map((p: any) => ({
+        title: coerceDisplayText(p?.title || p?.indicator) || "Verified Strength",
+        evidence: coerceDisplayText(p?.evidence),
+        category: coerceDisplayText(p?.category) || "General",
+      }));
+    }
+
+    if (!Array.isArray(compiledReport.negative_indicators_and_gaps) || compiledReport.negative_indicators_and_gaps.length === 0) {
+      compiledReport.negative_indicators_and_gaps = fallbackSections.negativeIndicators;
+    } else {
+      compiledReport.negative_indicators_and_gaps = compiledReport.negative_indicators_and_gaps.map((n: any) => ({
+        title: coerceDisplayText(n?.title || n?.indicator) || "Identified Gap",
+        detail: coerceDisplayText(n?.detail || n?.evidence),
+        severity: (coerceDisplayText(n?.severity) === "HIGH" ? "HIGH" : "LOW") as "LOW" | "HIGH",
+      }));
+    }
+
+    if (!Array.isArray(compiledReport.category_insights) || compiledReport.category_insights.length === 0) {
+      compiledReport.category_insights = fallbackSections.categoryInsights;
+    } else {
+      compiledReport.category_insights = compiledReport.category_insights.map((c: any) => ({
+        category: coerceDisplayText(c?.category) || "General",
+        score: Number(c?.score) || 80,
+        risk_or_confidence_label: coerceDisplayText(c?.risk_or_confidence_label) || "High Confidence",
+        digested_narrative: coerceDisplayText(c?.digested_narrative),
+        key_entities_and_metrics: coerceStringList(c?.key_entities_and_metrics),
+      }));
     }
 
     const insightFactors = buildInsightFactors({

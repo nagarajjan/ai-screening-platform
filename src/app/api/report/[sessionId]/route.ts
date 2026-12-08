@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getSessionById, getCampaignBySlug, getTranscriptTurns, getReportBySessionId, saveScreeningReport } from '@/lib/db';
 import { createReportShareToken, getAuthenticatedUser, verifyReportShareToken } from '@/lib/admin-auth';
-import { buildInsightFactors, buildDynamicRecommendationsAndRoadmap } from '@/lib/insight-factors';
+import {
+  buildInsightFactors,
+  buildDynamicRecommendationsAndRoadmap,
+  buildFallbackReportSections,
+  coerceDisplayText,
+  coerceStringList,
+} from '@/lib/insight-factors';
 import fs from 'fs';
 import path from 'path';
 
@@ -305,6 +311,50 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
       turnIndex: idx + 1,
     }));
 
+    const fallbackSections = buildFallbackReportSections(
+      dedupedTranscript.map((tr) => ({
+        insightCategory: tr.insightCategory,
+        rawInput: tr.rawInput,
+        digestedSummary: tr.digestedSummary,
+        extractedEntities: [],
+        pointsAwarded: tr.pointsAwarded,
+        maxPoints: tr.maxPoints,
+      }))
+    );
+
+    const normalizedPositiveIndicators =
+      report?.positiveIndicators && report.positiveIndicators.length > 0
+        ? report.positiveIndicators.map((p) => ({
+            title: coerceDisplayText(p.indicator) || "Verified Strength",
+            evidence: coerceDisplayText(p.evidence),
+            category: coerceDisplayText(p.category) || "General",
+          }))
+        : fallbackSections.positiveIndicators;
+
+    const normalizedNegativeIndicators =
+      report?.negativeIndicators && report.negativeIndicators.length > 0
+        ? report.negativeIndicators.map((n) => ({
+            title: coerceDisplayText(n.indicator) || "Identified Gap",
+            detail: coerceDisplayText(n.evidence),
+            severity: n.riskLevel === "HIGH" ? "HIGH" : "MODERATE",
+          }))
+        : fallbackSections.negativeIndicators;
+
+    const normalizedCategoryInsights =
+      report?.categoryBreakdowns && report.categoryBreakdowns.length > 0
+        ? report.categoryBreakdowns.map((c) => ({
+            category: coerceDisplayText(c.category) || "General",
+            score: Number(c.score) || 0,
+            risk_or_confidence_label: coerceDisplayText(c.status) || "ADEQUATE",
+            digested_narrative: coerceDisplayText(c.digestedSummary),
+            key_entities_and_metrics: coerceStringList(
+              Array.isArray(c.extractedEntities?.metrics)
+                ? c.extractedEntities.metrics
+                : Object.values(c.extractedEntities || {}).flat()
+            ),
+          }))
+        : fallbackSections.categoryInsights;
+
     // Convert internal report schema to unified frontend schema
     return NextResponse.json({
       sessionId,
@@ -315,7 +365,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
       modality: session?.modality || 'voice',
       candidate_name: hidePii
         ? `Participant #${sessionId}`
-        : (report?.candidateName || session?.participantName || "Participant"),
+        : (coerceDisplayText(report?.candidateName) || session?.participantName || "Participant"),
       candidate_email: isAdmin && !hidePii ? (session?.participantEmail || undefined) : undefined,
       candidate_role: session?.participantRole || undefined,
       maskedIntake,
@@ -331,36 +381,36 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
         disqualifyReason: session?.disqualificationReason || null,
         responses: session?.stage1Answers || {},
       },
-      verdict_status: report?.overallStatus || "QUALIFIED",
-      overall_score: report?.overallScore || 85,
+      verdict_status: coerceDisplayText(report?.overallStatus) || "QUALIFIED",
+      overall_score: Number(report?.overallScore) || 85,
       totalPointsEarned: report?.totalPointsEarned,
       totalPointsPossible: report?.totalPointsPossible,
       pointsPercentage: report?.pointsPercentage,
-      questionScorecards: dedupedScorecards,
+      questionScorecards: dedupedScorecards.map((sc) => ({
+        ...sc,
+        category: coerceDisplayText(sc.category) || "General",
+        questionText: coerceDisplayText(sc.questionText),
+        candidateAnswer: coerceDisplayText(sc.candidateAnswer),
+        candidateComments: sc.candidateComments ? coerceDisplayText(sc.candidateComments) : undefined,
+        rubricEvaluation: coerceDisplayText(sc.rubricEvaluation),
+        scoringExplanation: sc.scoringExplanation ? coerceDisplayText(sc.scoringExplanation) : undefined,
+      })),
       insightFactors: computedInsightFactors,
-      executive_summary: report?.executiveSynthesis || "Executive diagnostic assessment.",
-      positive_indicators: (report?.positiveIndicators || []).map(p => ({
-        title: p.indicator,
-        evidence: p.evidence,
-        category: p.category
-      })),
-      negative_indicators_and_gaps: (report?.negativeIndicators || []).map(n => ({
-        title: n.indicator,
-        detail: n.evidence,
-        severity: n.riskLevel === "HIGH" ? "HIGH" : "MODERATE"
-      })),
-      category_insights: (report?.categoryBreakdowns || []).map(c => ({
-        category: c.category,
-        score: c.score,
-        risk_or_confidence_label: c.status,
-        digested_narrative: c.digestedSummary,
-        key_entities_and_metrics: Array.isArray(c.extractedEntities?.metrics)
-          ? c.extractedEntities.metrics
-          : Object.values(c.extractedEntities || {}).flat()
-      })),
+      executive_summary: coerceDisplayText(report?.executiveSynthesis) || "Executive diagnostic assessment.",
+      positive_indicators: normalizedPositiveIndicators,
+      negative_indicators_and_gaps: normalizedNegativeIndicators,
+      category_insights: normalizedCategoryInsights,
       strategic_options: strategicOptions,
       progressive_roadmap: progressiveRoadmap,
-      annotatedTranscript: dedupedTranscript
+      annotatedTranscript: dedupedTranscript.map((tr) => ({
+        ...tr,
+        insightCategory: coerceDisplayText(tr.insightCategory) || "General",
+        questionText: coerceDisplayText(tr.questionText),
+        rawInput: coerceDisplayText(tr.rawInput),
+        normalizedInput: coerceDisplayText(tr.normalizedInput),
+        candidateComments: tr.candidateComments ? coerceDisplayText(tr.candidateComments) : undefined,
+        digestedSummary: coerceDisplayText(tr.digestedSummary),
+      })),
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

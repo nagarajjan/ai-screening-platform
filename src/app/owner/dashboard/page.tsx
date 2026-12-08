@@ -33,6 +33,7 @@ import {
   Crown,
 } from 'lucide-react';
 import { Campaign, Session, ScreeningReport } from '@/types';
+import { coerceDisplayText } from '@/lib/insight-factors';
 import AdminModelSettingsModal from '@/components/AdminModelSettingsModal';
 import AdminAuthGate, { useAuthUser } from '@/components/AdminAuthGate';
 import ShareScreeningWorkflow from '@/components/ShareScreeningModal';
@@ -183,7 +184,7 @@ function OwnerDashboardContent() {
         const factorsBlock = report.insightFactors
           ? `\n\n## Multi-Factor Insight Summary\n- **Age Cohort:** ${report.insightFactors.ageCohort}\n- **Market:** ${report.insightFactors.marketRegion} (${report.insightFactors.marketSegment})\n- **Adoption Status:** ${report.insightFactors.adoptionStatus}\n- **Competitive Edge:** ${report.insightFactors.competitiveEdgeScore}/100 — ${report.insightFactors.competitiveEdgeSummary}\n- **Development Growth:** ${report.insightFactors.developmentGrowthScore}/100 — ${report.insightFactors.developmentGrowthSummary}\n- **Identified Gaps:** ${(report.insightFactors.identifiedGaps || []).join('; ')}`
           : '';
-        const md = `# DiagnosticOS Report: ${report.campaignMeta?.title}\n- **Session:** ${report.sessionId}\n- **Participant:** ${report.candidate_name}\n- **Score:** ${report.overall_score}/100 (${report.pointsPercentage ?? report.overall_score}%)\n- **Verdict:** ${report.verdict_status}\n\n## Executive Summary\n${report.executive_summary}${factorsBlock}\n\n## Scorecards\n${(report.questionScorecards || []).map((sc: any, i: number) => `### Q${i + 1}: ${sc.questionText}\n- Answer: ${sc.candidateAnswer || ''}\n- Points: ${sc.pointsAwarded}/${sc.maxPoints}`).join('\n\n')}`;
+        const md = `# DiagnosticOS Report: ${report.campaignMeta?.title}\n- **Session:** ${report.sessionId}\n- **Participant:** ${report.candidate_name}\n- **Score:** ${report.overall_score}/100 (${report.pointsPercentage ?? report.overall_score}%)\n- **Verdict:** ${report.verdict_status}\n\n## Executive Summary\n${coerceDisplayText(report.executive_summary)}${factorsBlock}\n\n## Scorecards\n${(report.questionScorecards || []).map((sc: any, i: number) => `### Q${i + 1}: ${sc.questionText}\n- Answer: ${sc.candidateAnswer || ''}\n- Points: ${sc.pointsAwarded}/${sc.maxPoints}`).join('\n\n')}`;
         const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
