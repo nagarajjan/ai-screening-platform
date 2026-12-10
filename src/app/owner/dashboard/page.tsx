@@ -31,6 +31,9 @@ import {
   BadgeCheck,
   X,
   Crown,
+  BarChart3,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { Campaign, Session, ScreeningReport } from '@/types';
 import { coerceDisplayText } from '@/lib/insight-factors';
@@ -52,10 +55,16 @@ function OwnerDashboardContent() {
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedOwnerFilter, setSelectedOwnerFilter] = useState<string>('ALL');
-  const [dateFilter, setDateFilter] = useState<'ALL' | 'TODAY' | '7D' | '30D'>('ALL');
+  const [dateFilter, setDateFilter] = useState<'ALL' | 'TODAY' | '7D' | '30D' | 'CUSTOM'>('ALL');
+  const [customStartDate, setCustomStartDate] = useState<string>('');
+  const [customEndDate, setCustomEndDate] = useState<string>('');
   const [sortBy, setSortBy] = useState<'NEWEST' | 'OLDEST' | 'CATEGORY' | 'STATUS'>('NEWEST');
   const [groupByCategory, setGroupByCategory] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Consolidated Report Selection State
+  const [selectedCompletedIds, setSelectedCompletedIds] = useState<string[]>([]);
+  const [consolidatedScope, setConsolidatedScope] = useState<'all' | 'selected'>('all');
 
   // UI Modals
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
@@ -278,6 +287,16 @@ function OwnerDashboardContent() {
         if (dateFilter === 'TODAY' && ageMs > 86400000) return false;
         if (dateFilter === '7D' && ageMs > 7 * 86400000) return false;
         if (dateFilter === '30D' && ageMs > 30 * 86400000) return false;
+        if (dateFilter === 'CUSTOM') {
+          if (customStartDate) {
+            const startMs = new Date(`${customStartDate}T00:00:00.000`).getTime();
+            if (!Number.isNaN(startMs) && ts < startMs) return false;
+          }
+          if (customEndDate) {
+            const endMs = new Date(`${customEndDate}T23:59:59.999`).getTime();
+            if (!Number.isNaN(endMs) && ts > endMs) return false;
+          }
+        }
       }
 
       if (searchQuery.trim()) {
@@ -301,7 +320,86 @@ function OwnerDashboardContent() {
       const tB = new Date(b.sess.completedAt || b.sess.createdAt).getTime();
       return sortBy === 'OLDEST' ? tA - tB : tB - tA;
     });
-  }, [enrichedSessions, selectedStatus, selectedCategory, selectedOwnerFilter, dateFilter, searchQuery, sortBy]);
+  }, [enrichedSessions, selectedStatus, selectedCategory, selectedOwnerFilter, dateFilter, customStartDate, customEndDate, searchQuery, sortBy]);
+
+  // Completed reports matching current category + date range (eligible for Consolidated Report)
+  const matchingCompletedReports = useMemo(() => {
+    const now = Date.now();
+    return enrichedSessions.filter(({ sess, category, report, ownerId }) => {
+      if (!report || sess.status !== 'COMPLETED') return false;
+      if (selectedCategory !== 'ALL' && category !== selectedCategory) return false;
+      if (selectedOwnerFilter !== 'ALL' && ownerId !== selectedOwnerFilter) return false;
+
+      if (dateFilter !== 'ALL') {
+        const ts = new Date(sess.completedAt || sess.createdAt).getTime();
+        const ageMs = now - ts;
+        if (dateFilter === 'TODAY' && ageMs > 86400000) return false;
+        if (dateFilter === '7D' && ageMs > 7 * 86400000) return false;
+        if (dateFilter === '30D' && ageMs > 30 * 86400000) return false;
+        if (dateFilter === 'CUSTOM') {
+          if (customStartDate) {
+            const startMs = new Date(`${customStartDate}T00:00:00.000`).getTime();
+            if (!Number.isNaN(startMs) && ts < startMs) return false;
+          }
+          if (customEndDate) {
+            const endMs = new Date(`${customEndDate}T23:59:59.999`).getTime();
+            if (!Number.isNaN(endMs) && ts > endMs) return false;
+          }
+        }
+      }
+      return true;
+    });
+  }, [enrichedSessions, selectedCategory, selectedOwnerFilter, dateFilter, customStartDate, customEndDate]);
+
+  const matchingCompletedIdSet = useMemo(
+    () => new Set(matchingCompletedReports.map((item) => item.sess.id)),
+    [matchingCompletedReports]
+  );
+
+  const activeSelectedIds = useMemo(
+    () => selectedCompletedIds.filter((id) => matchingCompletedIdSet.has(id)),
+    [selectedCompletedIds, matchingCompletedIdSet]
+  );
+
+  const toggleCompletedSelection = (sessionId: string) => {
+    setSelectedCompletedIds((prev) => {
+      const exists = prev.includes(sessionId);
+      const next = exists ? prev.filter((id) => id !== sessionId) : [...prev, sessionId];
+      if (!exists && next.length > 0) {
+        setConsolidatedScope('selected');
+      } else if (next.length === 0) {
+        setConsolidatedScope('all');
+      }
+      return next;
+    });
+  };
+
+  const selectAllMatchingCompleted = () => {
+    const allIds = matchingCompletedReports.map((m) => m.sess.id);
+    setSelectedCompletedIds(allIds);
+    if (allIds.length > 0) setConsolidatedScope('selected');
+  };
+
+  const clearSelectedCompleted = () => {
+    setSelectedCompletedIds([]);
+    setConsolidatedScope('all');
+  };
+
+  const consolidatedHref = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set('category', selectedCategory);
+    params.set('datePreset', dateFilter);
+    if (dateFilter === 'CUSTOM') {
+      if (customStartDate) params.set('from', customStartDate);
+      if (customEndDate) params.set('to', customEndDate);
+    }
+    const useSelected = consolidatedScope === 'selected' && activeSelectedIds.length > 0;
+    params.set('scope', useSelected ? 'selected' : 'all');
+    if (useSelected) {
+      params.set('ids', activeSelectedIds.join(','));
+    }
+    return `/owner/consolidated?${params.toString()}`;
+  }, [selectedCategory, dateFilter, customStartDate, customEndDate, consolidatedScope, activeSelectedIds]);
 
   const groupedByCategory = useMemo(() => {
     const map: Record<string, typeof filteredItems> = {};
@@ -337,13 +435,35 @@ function OwnerDashboardContent() {
         </span>
       );
 
+    const isCompletedReport = sess.status === 'COMPLETED' && Boolean(report);
+    const isChecked = isCompletedReport && activeSelectedIds.includes(sess.id);
+
     return (
       <div
         key={sess.id}
-        className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-slate-800/80 hover:border-slate-700 transition-all shadow-sm"
+        className={`glass-card rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border transition-all shadow-sm ${
+          isChecked
+            ? 'border-cyan-500/60 bg-cyan-950/15'
+            : 'border-slate-800/80 hover:border-slate-700'
+        }`}
       >
         <div className="space-y-1.5 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            {isCompletedReport && (
+              <button
+                type="button"
+                onClick={() => toggleCompletedSelection(sess.id)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors ${
+                  isChecked
+                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                    : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                }`}
+                title="Include/exclude in Consolidated Report"
+              >
+                {isChecked ? <CheckSquare className="w-3.5 h-3.5 text-cyan-300" /> : <Square className="w-3.5 h-3.5" />}
+                <span>{isChecked ? 'Selected' : 'Select'}</span>
+              </button>
+            )}
             <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold">
               {sess.id}
             </span>
@@ -813,10 +933,11 @@ function OwnerDashboardContent() {
               onChange={(e) => setDateFilter(e.target.value as any)}
               className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
             >
-              <option value="ALL">All Dates & Times</option>
+              <option value="ALL">All Dates &amp; Times</option>
               <option value="TODAY">Last 24 Hours (Today)</option>
               <option value="7D">Last 7 Days</option>
               <option value="30D">Last 30 Days</option>
+              <option value="CUSTOM">Custom Date Range</option>
             </select>
 
             <div className="flex items-center gap-2">
@@ -843,6 +964,150 @@ function OwnerDashboardContent() {
               >
                 <FolderKanban className="w-4 h-4" />
               </button>
+            </div>
+          </div>
+
+          {dateFilter === 'CUSTOM' && (
+            <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-slate-950/70 border border-indigo-500/30 text-xs">
+              <span className="font-semibold text-indigo-300 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" /> Date Range Filter:
+              </span>
+              <div className="flex items-center gap-2">
+                <label className="text-slate-400 text-[11px]">From</label>
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-slate-400 text-[11px]">To</label>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              {(customStartDate || customEndDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomStartDate('');
+                    setCustomEndDate('');
+                  }}
+                  className="text-[11px] text-slate-400 hover:text-white underline"
+                >
+                  Reset Dates
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Consolidated Report & Dashboard Action Panel */}
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-950/45 via-slate-900/90 to-cyan-950/35 border border-cyan-500/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4 text-cyan-400" />
+                <span>Consolidated Report &amp; Multi-Report Analytics Dashboard</span>
+              </div>
+              <div className="text-[11px] text-slate-300 flex flex-wrap items-center gap-2">
+                <span>
+                  Category:{' '}
+                  <strong className="text-white">
+                    {selectedCategory === 'ALL' ? 'All Domain Categories' : selectedCategory}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Date:{' '}
+                  <strong className="text-white">
+                    {dateFilter === 'CUSTOM'
+                      ? `${customStartDate || 'Beginning'} → ${customEndDate || 'Today'}`
+                      : dateFilter === 'ALL'
+                      ? 'All Dates'
+                      : dateFilter === 'TODAY'
+                      ? 'Last 24h'
+                      : dateFilter}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span className="text-emerald-300 font-semibold">
+                  {matchingCompletedReports.length} completed report(s) available
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setConsolidatedScope('all')}
+                  className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                    consolidatedScope === 'all'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All Completed ({matchingCompletedReports.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConsolidatedScope('selected')}
+                  className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                    consolidatedScope === 'selected'
+                      ? 'bg-cyan-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Selected ({activeSelectedIds.length})
+                </button>
+              </div>
+
+              {matchingCompletedReports.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={selectAllMatchingCompleted}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold"
+                  >
+                    Select All ({matchingCompletedReports.length})
+                  </button>
+                  {activeSelectedIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearSelectedCompleted}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 text-[11px]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </>
+              )}
+
+              {matchingCompletedReports.length > 0 &&
+              (consolidatedScope === 'all' || activeSelectedIds.length > 0) ? (
+                <Link
+                  href={consolidatedHref}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md shadow-cyan-600/20 transition-all"
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>
+                    Generate Consolidated Report (
+                    {consolidatedScope === 'selected'
+                      ? activeSelectedIds.length
+                      : matchingCompletedReports.length}
+                    )
+                  </span>
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-slate-500 border border-slate-800 text-xs font-semibold">
+                  {matchingCompletedReports.length === 0
+                    ? 'No Completed Reports in Filter'
+                    : 'Select Completed Reports Above'}
+                </span>
+              )}
             </div>
           </div>
         </div>
