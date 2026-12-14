@@ -53,6 +53,7 @@ function ScreenCampaignContent() {
           const mapped: CampaignBlueprint = {
             campaign_id: c.campaign_id || c.id || `camp_${c.slug}`,
             slug: c.slug,
+            use_case_type: c.use_case_type || c.useCaseType,
             domain_category: c.domain_category || c.domainCategory,
             audience_type: c.audience_type || c.targetAudienceType,
             title: c.title,

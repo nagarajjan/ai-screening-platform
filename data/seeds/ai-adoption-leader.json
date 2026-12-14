@@ -113,35 +113,43 @@
   "sample_completed_report": {
     "session_id": "sample-leader-001",
     "candidate_name": "Nagarajan",
-    "status": "HIGHLY_QUALIFIED",
-    "overall_score": 91,
-    "executive_summary": "Strong AI Adoption Leader with 9+ years of cross-functional transformation experience in regulated financial compliance (AML/KYC). Demonstrates proven ability to move LLM workflows from pilot to production with a 75% reduction in manual turnaround time, backed by parallel InfoSec/Legal governance, Human-in-the-Loop rollouts, and SME-driven golden datasets.",
+    "status": "CONDITIONAL_PENDING_VERIFICATION",
+    "overall_score": 83,
+    "totalPointsEarned": 85,
+    "totalPointsPossible": 100,
+    "pointsPercentage": 85,
+    "executive_summary": "Self-reported leadership screening response indicating 9+ years of banking transformation background and familiarity with InfoSec/Legal sprint embedding and SME golden-dataset UAT. Candidate claimed a 75% reduction in manual AML/KYC turnaround time and strict 98% accuracy / <2% hallucination thresholds; however, these quantitative ROI and accuracy figures remain uncorroborated self-reports. Pillar scores reflect rubric articulation depth rather than verified outcomes, and human panel reference verification is required prior to final executive decision.",
     "positive_indicators": [
       {
-        "title": "AML/KYC Turnaround Reduction",
-        "evidence": "Delivered 75% measurable reduction in manual turnaround time in AML/KYC AI assistant rollout.",
+        "title": "Claimed AML/KYC Turnaround Improvement (Unverified Self-Report)",
+        "evidence": "Self-reported: 'We cut turnaround by 75% while tracking cycle time metrics every Friday.' Pending baseline vs. post-launch operational confirmation.",
         "category": "Pilot-to-Production Execution & ROI"
       },
       {
-        "title": "Rapid Compliant Production Deployment",
-        "evidence": "Accelerates time-to-production (3–4 weeks) using parallel InfoSec/Legal engagement and phased Human-in-the-Loop (HITL) approval models.",
+        "title": "Structured Governance Design Articulation",
+        "evidence": "Described sprint 0 InfoSec/Legal embedding, enterprise API scoping, and phased Human-in-the-Loop review.",
         "category": "Governance, Risk & Speed Balance"
       },
       {
-        "title": "SME Golden Datasets & Blind UAT",
-        "evidence": "Institutionalizes AI quality via 50–100 sample SME golden datasets, edge-case testing, blind UAT rubrics, and hard go/no-go thresholds.",
+        "title": "SME Golden Dataset & Blind UAT Methodology",
+        "evidence": "Articulated 80 golden edge cases with senior compliance officers and dual-track blind UAT rubrics.",
         "category": "AI Quality, Evaluation & Operating Model"
       }
     ],
     "negative_indicators_and_gaps": [
+      {
+        "title": "Uncorroborated Quantitative ROI Claim (75% Turnaround Reduction)",
+        "detail": "Candidate self-reported a 75% turnaround reduction without independent pre/post baseline logs, financial attribution, or sponsor verification. Rubric score in Execution & ROI was capped at 19/25 (76%) pending verification.",
+        "severity": "MODERATE"
+      },
       {
         "title": "ASR Phrasing Clarification",
         "detail": "ASR Voice Note: Spoken transcript phrased early governance step ambiguously ('ignored info security legal during week one') before describing approved enterprise APIs & RBAC—confirm exact InfoSec sign-off cadence during live panel.",
         "severity": "VERIFY_ASR"
       },
       {
-        "title": "Headcount Span of Control",
-        "detail": "Clarify team span of control (direct vs. matrixed headcount) and multi-department budget ownership.",
+        "title": "Headcount Span of Control & Financial Accountability",
+        "detail": "Clarify direct vs. matrixed headcount authority, P&L ownership, and audited post-launch cost metrics.",
         "severity": "LOW"
       }
     ],
@@ -149,30 +157,30 @@
       {
         "category": "Enterprise Vision & Change Leadership",
         "score": 92,
-        "risk_or_confidence_label": "High Confidence",
-        "digested_narrative": "9 years leading cross-functional AI adoption across Engineering, Data, Legal, and Ops, translating technical capabilities into daily AML/KYC workflows.",
-        "key_entities_and_metrics": ["9+ years experience", "AML/KYC workflows", "Cross-functional ownership"]
+        "risk_or_confidence_label": "Rubric Articulate (Verify Refs)",
+        "digested_narrative": "Articulated pairing engineering leads with frontline AML analysts across 9 years of regulated banking programs (self-reported tenure; verify employment history).",
+        "key_entities_and_metrics": ["9+ yrs claimed", "AML/KYC alignment", "Cross-BU co-creation"]
       },
       {
         "category": "Pilot-to-Production Execution & ROI",
-        "score": 94,
-        "risk_or_confidence_label": "High Confidence",
-        "digested_narrative": "Overcame initial user distrust through hands-on feedback sessions, prompt guidance, and baseline vs. post-launch KPI tracking, achieving a 75% turnaround reduction.",
-        "key_entities_and_metrics": ["75% turnaround reduction", "Weekly coaching", "KPI baselines"]
+        "score": 76,
+        "risk_or_confidence_label": "Uncorroborated ROI Claim",
+        "digested_narrative": "Described weekly prompt coaching and cycle-time tracking, and claimed a 75% turnaround reduction. Scored conservatively at 76% because ROI claims require audited baseline evidence before reliance.",
+        "key_entities_and_metrics": ["75% reduction (unverified)", "Weekly KPI tracking", "Needs baseline proof"]
       },
       {
         "category": "Governance, Risk & Speed Balance",
-        "score": 88,
-        "risk_or_confidence_label": "Verify ASR",
-        "digested_narrative": "Balances rapid 3–4 week launches with enterprise safety by scoping narrowly, enforcing RBAC/approved APIs, and deploying Human-in-the-Loop guardrails.",
-        "key_entities_and_metrics": ["3-4 week launches", "RBAC & Enterprise APIs", "HITL review"]
+        "score": 84,
+        "risk_or_confidence_label": "Verify ASR & Sign-Off",
+        "digested_narrative": "Described sprint 0 Legal/InfoSec embedding, enterprise API boundaries, and HITL controls; transcript includes one ASR phrasing normalization requiring panel confirmation.",
+        "key_entities_and_metrics": ["Sprint 0 Legal/InfoSec", "RBAC & Enterprise APIs", "HITL review"]
       },
       {
         "category": "AI Quality, Evaluation & Operating Model",
-        "score": 91,
-        "risk_or_confidence_label": "High Confidence",
-        "digested_narrative": "Uses dual-track engineering and blind SME UAT validation on 50–100 real-world golden examples with hard accuracy, latency, and hallucination thresholds.",
-        "key_entities_and_metrics": ["50-100 SME golden examples", "Blind UAT", "Strict go/no-go thresholds"]
+        "score": 88,
+        "risk_or_confidence_label": "Strong Methodology (Verify Artifacts)",
+        "digested_narrative": "Detailed 80-case compliance golden dataset curation and blind UAT rubrics with claimed 98% accuracy and <2% hallucination go-live gates.",
+        "key_entities_and_metrics": ["80 SME golden cases", "Blind UAT", "98% / <2% gates (claimed)"]
       }
     ],
     "strategic_options": [

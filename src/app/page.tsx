@@ -61,15 +61,15 @@ export default function HomePage() {
         <div className="relative z-10 max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 border border-indigo-500/30 text-indigo-300">
             <Radio className="w-3.5 h-3.5 animate-pulse text-indigo-400" />
-            <span>Autonomous Conversational Diagnostic Engine</span>
+            <span>Enterprise Governance &amp; Decision-Support Platform</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
-            Generic, Domain-Category & Audience-Driven <span className="bg-gradient-to-r from-indigo-400 via-sky-300 to-indigo-200 bg-clip-text text-transparent">AI Screening</span>
+            Audit-Ready <span className="bg-gradient-to-r from-indigo-400 via-sky-300 to-indigo-200 bg-clip-text text-transparent">Decision Intelligence</span> for Regulated Enterprises
           </h1>
 
           <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
-            Configure any domain category, specify target audience rules & criteria, and instantly deploy a unique shareable screening link. AI agents listen in voice or text, validate answers against criteria in real time, and compile comprehensive executive diagnostic reports.
+            Standardize structured leadership, compliance, clinical, and customer evaluations with jurisdiction-aware privacy controls, unverified-claim separation, and accountable human-in-the-loop sign-off—built for legal defensibility, cost governance, and executive oversight.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -77,58 +77,58 @@ export default function HomePage() {
               href="/owner"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-indigo-600 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 hover:scale-[1.02] active:scale-[0.98] transition-all"
             >
-              <span>Launch Owner Studio</span>
+              <span>Launch Governance Studio</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               href="/owner/dashboard"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 font-medium text-sm border border-slate-700/80 transition-colors"
             >
-              <span>View Analytics Dashboard</span>
+              <span>Executive Dashboard &amp; Consolidated Reports</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Feature Pillar Grid */}
+      {/* Feature Pillar Grid (Executive, Legal, Finance & Risk Value) */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="glass-card rounded-2xl p-5 space-y-3">
           <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-            <Layers className="w-5 h-5" />
+            <ShieldCheck className="w-5 h-5" />
           </div>
-          <h3 className="font-semibold text-white text-base">Domain & Audience Agnostic</h3>
+          <h3 className="font-semibold text-white text-base">Privacy &amp; Fair-Use Controls</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Adapts effortlessly to Healthcare ADR, Recruitment, B2B Procurement, Legal Intake, or bespoke domain categories.
+            Protected-class attributes (age, race, gender) excluded by default in employment screenings, with PII masking and private model routing.
           </p>
         </div>
 
         <div className="glass-card rounded-2xl p-5 space-y-3">
           <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
-            <ShieldCheck className="w-5 h-5" />
+            <Layers className="w-5 h-5" />
           </div>
-          <h3 className="font-semibold text-white text-base">Stage 1 Gatekeepers</h3>
+          <h3 className="font-semibold text-white text-base">Evidence vs. Claim Separation</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Pre-screens eligibility constraints with automated hard-stop disqualifications before conversational AI activates.
+            Independently scored weighted rubrics automatically flag self-reported ROI and percentage claims for reference or audit corroboration.
           </p>
         </div>
 
         <div className="glass-card rounded-2xl p-5 space-y-3">
           <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
-            <Mic className="w-5 h-5" />
+            <FileCheck2 className="w-5 h-5" />
           </div>
-          <h3 className="font-semibold text-white text-base">Voice & Text Screener</h3>
+          <h3 className="font-semibold text-white text-base">Accountable Human Oversight</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Web Speech audio recognition, live waveform visualizer, domain ASR jargon normalization, and silence timeout handling.
+            Non-binding AI decision support with mandatory reviewer role attestation, manual score overrides, and immutable audit trails.
           </p>
         </div>
 
         <div className="glass-card rounded-2xl p-5 space-y-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-            <FileCheck2 className="w-5 h-5" />
+            <Mic className="w-5 h-5" />
           </div>
-          <h3 className="font-semibold text-white text-base">5-Section Executive Report</h3>
+          <h3 className="font-semibold text-white text-base">Board-Ready Consolidation</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Overall score & verdict, positive/negative matrix, category breakdowns, 3 strategic options, and progressive roadmap.
+            Voice and structured intake rolled into consolidated category &amp; date-range dashboards with Verbatim, CSV, Markdown, and PDF exports.
           </p>
         </div>
       </div>

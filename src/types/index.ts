@@ -222,6 +222,8 @@ export interface PositiveIndicator {
   indicator: string;
   evidence: string;
   confidence: number; // 0-100
+  evidenceStatus?: 'SELF_REPORTED_UNVERIFIED' | 'CORROBORATED' | 'NEEDS_VERIFICATION';
+  corroborationPrompt?: string;
 }
 
 export interface NegativeIndicator {
@@ -311,8 +313,29 @@ export interface QuestionScorecard {
 export interface AdminVerificationMeta {
   verified: boolean;
   verifiedBy?: string;
+  reviewerRole?: string;
+  decisionOutcome?:
+    | 'CONFIRMED_AFTER_REVIEW'
+    | 'MODIFIED_OVERRIDE'
+    | 'HOLD_PENDING_CORROBORATION'
+    | 'REJECTED_BY_HUMAN';
+  humanOverrideScore?: number;
+  humanOverrideVerdict?: string;
+  attestationChecks?: {
+    reviewedVerbatimTranscript: boolean;
+    checkedUnverifiedClaims: boolean;
+    confirmedLegalCompliance: boolean;
+  };
   verifiedAt?: string;
   adminNotes?: string;
+  auditTrail?: Array<{
+    action: string;
+    actorName: string;
+    actorRole: string;
+    timestamp: string;
+    notes?: string;
+    scoreOverride?: number;
+  }>;
 }
 
 export interface ReportInsightFactors {

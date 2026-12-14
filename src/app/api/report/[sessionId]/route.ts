@@ -57,7 +57,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
           const camp = seed.campaign;
 
           const sampleFactors = buildInsightFactors({
-            age: 38,
             country: "Singapore / APAC",
             domainCategory: camp.domain_category,
             gatekeeperResponses: {
@@ -74,13 +73,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
               indicator: n.title,
               evidence: n.detail,
             })),
-            pointsPercentage: sample.pointsPercentage ?? 94,
+            pointsPercentage: sample.pointsPercentage ?? 85,
           });
           const sampleRecs = buildDynamicRecommendationsAndRoadmap({
             campaignTitle: camp.title,
             domainCategory: camp.domain_category,
             insightFactors: sampleFactors,
-            pointsPercentage: sample.pointsPercentage ?? 94,
+            pointsPercentage: sample.pointsPercentage ?? 85,
             aiOptions: sample.strategic_options || [],
             aiRoadmap: sample.progressive_roadmap || [],
           });
@@ -108,11 +107,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
                 comp_expectation: 185000
               },
             },
-            verdict_status: sample.status || "HIGHLY_QUALIFIED",
-            overall_score: sample.overall_score || 91,
-            totalPointsEarned: sample.totalPointsEarned ?? 94,
+            verdict_status: sample.status || "CONDITIONAL_PENDING_VERIFICATION",
+            overall_score: sample.overall_score || 83,
+            totalPointsEarned: sample.totalPointsEarned ?? 85,
             totalPointsPossible: sample.totalPointsPossible ?? 100,
-            pointsPercentage: sample.pointsPercentage ?? 94,
+            pointsPercentage: sample.pointsPercentage ?? 85,
             questionScorecards: sample.questionScorecards || [
               {
                 questionId: "q1",
@@ -120,9 +119,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
                 questionText: "How do you bridge the gap between technical AI capabilities and frontline adoption?",
                 isMandatory: true,
                 maxPoints: 25,
-                pointsAwarded: 24,
-                rubricEvaluation: "Detailed 9-year banking transformation background pairing engineers directly with frontline analysts.",
-                scoringExplanation: "Exceptional alignment with change leadership criteria (+24/25 pts)."
+                pointsAwarded: 23,
+                rubricEvaluation: "Articulated pairing engineers with frontline AML analysts across claimed 9-year banking background.",
+                scoringExplanation: "Strong structural alignment described; employment tenure pending reference check (+23/25 pts)."
               },
               {
                 questionId: "q2",
@@ -130,9 +129,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
                 questionText: "Walk me through a flagship AI initiative from experimentation to production. How did you prove ROI?",
                 isMandatory: true,
                 maxPoints: 25,
-                pointsAwarded: 25,
-                rubricEvaluation: "Proved 75% turnaround reduction in AML/KYC with weekly prompt coaching.",
-                scoringExplanation: "Full credit: Quantified operational ROI and mitigated employee displacement fears (+25/25 pts)."
+                pointsAwarded: 19,
+                rubricEvaluation: "Self-reported 75% turnaround reduction in AML/KYC with weekly prompt coaching; no documentary baseline verified.",
+                scoringExplanation: "Rubric capped at 19/25 (76%) pending independent pre/post baseline verification of 75% ROI claim."
               },
               {
                 questionId: "q3",
@@ -140,9 +139,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
                 questionText: "How have you structured AI governance and risk frameworks while staying compliant?",
                 isMandatory: true,
                 maxPoints: 25,
-                pointsAwarded: 22,
-                rubricEvaluation: "Parallel InfoSec/Legal embedding during sprint 0 with human-in-the-loop controls.",
-                scoringExplanation: "Strong governance design; minor voice phrasing ambiguity noted for panel follow-up (+22/25 pts)."
+                pointsAwarded: 21,
+                rubricEvaluation: "Described Sprint 0 InfoSec/Legal embedding with HITL controls; voice ASR ambiguity noted for panel review.",
+                scoringExplanation: "Solid governance framework; ASR normalization requires panel confirmation (+21/25 pts)."
               },
               {
                 questionId: "q4",
@@ -150,9 +149,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ sessionI
                 questionText: "How do you institutionalize AI quality practices like SME evaluation datasets and hallucination thresholds?",
                 isMandatory: true,
                 maxPoints: 25,
-                pointsAwarded: 23,
-                rubricEvaluation: "Curated 80 compliance golden edge-cases, blind UAT rubrics, and 98% accuracy thresholds.",
-                scoringExplanation: "Rigorous quality gates and observability rubrics (+23/25 pts)."
+                pointsAwarded: 22,
+                rubricEvaluation: "Described 80 compliance golden edge-cases and blind UAT rubrics; claimed 98%/<2% gates pending UAT artifact review.",
+                scoringExplanation: "Well-defined QA methodology; verify documented UAT pass logs (+22/25 pts)."
               }
             ],
             executive_summary: sample.executive_summary,
@@ -444,15 +443,89 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ sessio
       }
     }
 
+    const verifiedFlag = body.verified !== undefined ? Boolean(body.verified) : true;
+    const reviewerName = (typeof body.verifiedBy === 'string' && body.verifiedBy.trim()) || actor.name || 'Authorized Reviewer';
+    const reviewerRole = (typeof body.reviewerRole === 'string' && body.reviewerRole.trim()) || '';
+    const decisionOutcome = body.decisionOutcome || (verifiedFlag ? 'CONFIRMED_AFTER_REVIEW' : 'HOLD_PENDING_CORROBORATION');
+    const adminNotes = typeof body.adminNotes === 'string' ? body.adminNotes.trim() : '';
+    const attestationChecks = body.attestationChecks && typeof body.attestationChecks === 'object'
+      ? {
+          reviewedVerbatimTranscript: Boolean(body.attestationChecks.reviewedVerbatimTranscript),
+          checkedUnverifiedClaims: Boolean(body.attestationChecks.checkedUnverifiedClaims),
+          confirmedLegalCompliance: Boolean(body.attestationChecks.confirmedLegalCompliance),
+        }
+      : undefined;
+
+    if (verifiedFlag && (decisionOutcome === 'CONFIRMED_AFTER_REVIEW' || decisionOutcome === 'MODIFIED_OVERRIDE')) {
+      if (!reviewerRole) {
+        return NextResponse.json(
+          { error: 'Accountable professional role/title (e.g., Hiring Chair, Legal Counsel, CCO) is required.' },
+          { status: 400 }
+        );
+      }
+      if (!adminNotes || adminNotes.length < 10) {
+        return NextResponse.json(
+          { error: 'Please record written professional judgment rationale (at least 10 characters) before signing off.' },
+          { status: 400 }
+        );
+      }
+      if (
+        !attestationChecks?.reviewedVerbatimTranscript ||
+        !attestationChecks?.checkedUnverifiedClaims ||
+        !attestationChecks?.confirmedLegalCompliance
+      ) {
+        return NextResponse.json(
+          { error: 'All three Human-in-the-Loop governance attestations must be checked prior to final sign-off.' },
+          { status: 400 }
+        );
+      }
+    }
+
+    const humanOverrideScore =
+      body.humanOverrideScore !== undefined && body.humanOverrideScore !== null && body.humanOverrideScore !== ''
+        ? Math.max(0, Math.min(100, Math.round(Number(body.humanOverrideScore))))
+        : undefined;
+    const humanOverrideVerdict =
+      typeof body.humanOverrideVerdict === 'string' && body.humanOverrideVerdict.trim()
+        ? body.humanOverrideVerdict.trim()
+        : undefined;
+
+    const nowIso = new Date().toISOString();
+    const priorAudit = Array.isArray(existingReport.adminVerification?.auditTrail)
+      ? existingReport.adminVerification.auditTrail
+      : [];
+
     const updatedVerification = {
-      verified: body.verified !== undefined ? Boolean(body.verified) : true,
-      verifiedBy: body.verifiedBy || actor.name || 'Administrator',
-      verifiedAt: new Date().toISOString(),
-      adminNotes: typeof body.adminNotes === 'string' ? body.adminNotes : existingReport.adminVerification?.adminNotes || '',
+      verified: verifiedFlag,
+      verifiedBy: reviewerName,
+      reviewerRole: reviewerRole || existingReport.adminVerification?.reviewerRole || 'Authorized Executive Reviewer',
+      decisionOutcome,
+      ...(humanOverrideScore !== undefined && !Number.isNaN(humanOverrideScore) ? { humanOverrideScore } : {}),
+      ...(humanOverrideVerdict ? { humanOverrideVerdict } : {}),
+      ...(attestationChecks ? { attestationChecks } : {}),
+      verifiedAt: nowIso,
+      adminNotes: adminNotes || existingReport.adminVerification?.adminNotes || '',
+      auditTrail: [
+        ...priorAudit,
+        {
+          action: decisionOutcome,
+          actorName: reviewerName,
+          actorRole: reviewerRole || 'Authorized Reviewer',
+          timestamp: nowIso,
+          notes: adminNotes,
+          ...(humanOverrideScore !== undefined && !Number.isNaN(humanOverrideScore)
+            ? { scoreOverride: humanOverrideScore }
+            : {}),
+        },
+      ],
     };
 
     const updatedReport = {
       ...existingReport,
+      ...(humanOverrideScore !== undefined && !Number.isNaN(humanOverrideScore)
+        ? { overallScore: humanOverrideScore }
+        : {}),
+      ...(humanOverrideVerdict ? { overallStatus: humanOverrideVerdict as any } : {}),
       adminVerification: updatedVerification,
     };
 
@@ -461,6 +534,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ sessio
     return NextResponse.json({
       success: true,
       adminVerification: updatedVerification,
+      overall_score: updatedReport.overallScore,
+      verdict_status: updatedReport.overallStatus,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to update verification' }, { status: 500 });

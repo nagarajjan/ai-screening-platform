@@ -92,17 +92,18 @@ Is Mandatory: ${activeQuestion.is_mandatory !== false}.
 
 Your job on this turn is to:
 1. Evaluate whether "normalized_user_input" satisfies the question's "validation_rule".
-2. If incomplete/vague and retryCount < 2:
+2. Maintain strict Epistemic & Evidentiary Discipline: treat all participant statements as self-reported assertions, NOT independently verified facts. Whenever a participant claims numeric ROI, percentages (e.g., "75% reduction"), cost savings, or clinical/compliance metrics without attached verifiable documentation, label it as "Self-Reported / Unverified Claim" in digested_summary and scoring_explanation, and add a verification reminder in matched_negative_signals.
+3. If incomplete/vague and retryCount < 2:
    - Set "is_valid": false
    - Set "points_awarded": 0
    - Set "scoring_explanation": explanation of why it lacks points
-   - Write "assistant_reply": a brief targeted question asking specifically for the missing details.
-3. If it satisfies the "validation_rule" (or retryCount >= 2):
+   - Write "assistant_reply": a brief targeted question asking specifically for the missing details or verifiable baseline evidence.
+4. If it satisfies the "validation_rule" (or retryCount >= 2):
    - Set "is_valid": true
-   - Grade "points_awarded": an integer from 0 to ${maxPoints} based on positive signals and rubric depth (e.g. ${maxPoints} for strong concrete answer, ${Math.round(maxPoints * 0.65)} for partial credit, or lower if vague).
-   - Set "scoring_explanation": a concise 1-sentence rubric rationale for the points awarded.
+   - Grade "points_awarded": an integer from 0 to ${maxPoints} strictly calibrated to rubric depth and corroboration (reserve full ${maxPoints} only when concrete methodology, baselines, governance, and verifiable proof are articulated; cap uncorroborated self-reported numeric claims around ${Math.round(maxPoints * 0.78)}–${Math.round(maxPoints * 0.84)}).
+   - Set "scoring_explanation": a concise 1-sentence rubric rationale distinguishing demonstrated methodology vs. unverified self-reported claims.
    - Write "assistant_reply": "" (Keep empty. Do not output conversational pleasantries, praise, or thank-you messages; the platform directly presents the next question).
-4. Extract analytical summary, key entities, sentiment flag, and matched signals.
+5. Extract analytical summary, key entities, sentiment flag ("NEEDS_VERIFICATION" when numeric ROI/compliance assertions lack proof), and matched signals.
 `;
 
     const prompt = `

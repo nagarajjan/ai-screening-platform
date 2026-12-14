@@ -198,6 +198,15 @@ export function coerceStringList(val: unknown): string[] {
   return val.map((item) => coerceDisplayText(item)).filter(Boolean);
 }
 
+export function detectUncorroboratedNumericClaims(text: string): string[] {
+  if (!text) return [];
+  const matches = text.match(
+    /(?:\$|€|£)?\d+(?:[.,]\d+)?\s*(?:%|percent|x|million|billion|k\b|hours?|days?|weeks?|months?)/gi
+  );
+  if (!matches) return [];
+  return Array.from(new Set(matches.map((m) => m.trim()))).slice(0, 6);
+}
+
 export function buildInsightFactors(input: InsightFactorInput): ReportInsightFactors {
   const {
     age,
@@ -211,7 +220,14 @@ export function buildInsightFactors(input: InsightFactorInput): ReportInsightFac
     aiFactors = {},
   } = input;
 
-  const { cohort, summary: defaultAgeSummary } = computeAgeCohort(age);
+  const isEmploymentDomain = /talent|recruit|hiring|leadership|candidate/i.test(domainCategory);
+  const { cohort, summary: defaultAgeSummary } = isEmploymentDomain
+    ? {
+        cohort: "Protected-Class Excluded (Blind Evaluation)",
+        summary:
+          "Age and demographic profiling are intentionally excluded from talent & leadership evaluations to support non-discrimination and GDPR/EEOC compliance.",
+      }
+    : computeAgeCohort(age);
 
   const respondentView = firstNonEmpty(
     aiFactors.respondent_view,
@@ -219,7 +235,7 @@ export function buildInsightFactors(input: InsightFactorInput): ReportInsightFac
     gatekeeperResponses.gk_respondent_view,
     gatekeeperResponses.gk_role,
     gatekeeperResponses.respondent_view,
-    "Participant / Business Stakeholder"
+    isEmploymentDomain ? "Self-Reporting Candidate (Unverified Assertions)" : "Participant / Business Stakeholder"
   );
 
   const marketSegment = firstNonEmpty(
@@ -246,39 +262,45 @@ export function buildInsightFactors(input: InsightFactorInput): ReportInsightFac
     gatekeeperResponses.adoption_status,
     gatekeeperResponses.gk_tenure,
     pointsPercentage >= 85
-      ? "Strong Adoption Momentum"
+      ? "Strong Rubric Alignment (Pending Verification)"
       : pointsPercentage >= 65
-      ? "Partial / Selective Adoption"
+      ? "Partial / Conditional Alignment"
       : "At-Risk / Early Exploration"
   );
+
+  const uncorroboratedPenalty = digestedTurns.some(
+    (t) => detectUncorroboratedNumericClaims(t.rawInput || "").length > 0
+  )
+    ? 5
+    : 0;
 
   const expectationAlignmentScore = clampScore(
     aiFactors.expectation_alignment_score ?? aiFactors.expectationAlignmentScore,
     pickCategoryScore(
-      ["expectation", "customer", "value", "empathize", "product"],
+      ["expectation", "customer", "value", "empathize", "product", "vision", "alignment"],
       digestedTurns,
       categoryBreakdowns,
-      pointsPercentage
+      Math.max(45, pointsPercentage - 3)
     )
   );
 
   const competitiveEdgeScore = clampScore(
     aiFactors.competitive_edge_score ?? aiFactors.competitiveEdgeScore,
     pickCategoryScore(
-      ["competitive", "competition", "edge", "differentiation", "roi"],
+      ["competitive", "competition", "edge", "differentiation", "roi", "execution", "governance"],
       digestedTurns,
       categoryBreakdowns,
-      Math.max(pointsPercentage - 4, 50)
+      Math.max(45, pointsPercentage - 6 - uncorroboratedPenalty)
     )
   );
 
   const developmentGrowthScore = clampScore(
     aiFactors.development_growth_score ?? aiFactors.developmentGrowthScore,
     pickCategoryScore(
-      ["growth", "development", "expansion", "roadmap", "outlook", "ideation"],
+      ["growth", "development", "expansion", "roadmap", "outlook", "ideation", "quality", "operating"],
       digestedTurns,
       categoryBreakdowns,
-      pointsPercentage
+      Math.max(45, pointsPercentage - 2)
     )
   );
 
@@ -761,21 +783,48 @@ export interface TurnSummarySource {
 export function buildFallbackReportSections(turns: TurnSummarySource[]) {
   const positiveIndicators = turns
     .filter((t) => (t.pointsAwarded ?? 0) >= (t.maxPoints || 20) * 0.7)
+    .map((t) => {
+      const claims = detectUncorroboratedNumericClaims(t.rawInput || "");
+      const claimTag =
+        claims.length > 0
+          ? `Self-Reported Claim (${claims.slice(0, 2).join(", ")}) — Unverified`
+          : `Transcript Claim — ${t.insightCategory}`;
+      return {
+        title: claimTag,
+        evidence:
+          coerceDisplayText(t.rawInput || t.digestedSummary || "").slice(0, 180) ||
+          "Self-reported response captured.",
+        category: t.insightCategory || "General",
+        evidenceStatus: (claims.length > 0 ? "SELF_REPORTED_UNVERIFIED" : "NEEDS_VERIFICATION") as
+          | "SELF_REPORTED_UNVERIFIED"
+          | "NEEDS_VERIFICATION",
+      };
+    });
+
+  const claimVerificationGaps = turns
     .map((t) => ({
-      title: `Demonstrated ${t.insightCategory}`,
-      evidence: coerceDisplayText(t.rawInput || t.digestedSummary || "").slice(0, 180) || "Validated response captured.",
-      category: t.insightCategory || "General",
+      cat: t.insightCategory || "General",
+      claims: detectUncorroboratedNumericClaims(t.rawInput || ""),
+    }))
+    .filter((item) => item.claims.length > 0)
+    .map((item) => ({
+      title: `Uncorroborated Metric Claim (${item.claims.slice(0, 2).join(", ")})`,
+      detail: `Participant self-reported numeric figure(s) in ${item.cat} without independent documentary proof. Verify via baseline logs, sponsor reference, or audit artifact before relying on this ROI/metric.`,
+      severity: "MODERATE" as const,
     }));
 
-  const negativeIndicators = turns
-    .filter((t) => (t.pointsAwarded ?? 0) < (t.maxPoints || 20) * 0.7)
-    .map((t) => ({
-      title: `Elaboration Area in ${t.insightCategory}`,
-      detail:
-        coerceDisplayText(t.scoringExplanation) ||
-        `Additional depth recommended for ${t.insightCategory}.`,
-      severity: "LOW" as const,
-    }));
+  const negativeIndicators = [
+    ...turns
+      .filter((t) => (t.pointsAwarded ?? 0) < (t.maxPoints || 20) * 0.7)
+      .map((t) => ({
+        title: `Elaboration Area in ${t.insightCategory}`,
+        detail:
+          coerceDisplayText(t.scoringExplanation) ||
+          `Additional depth recommended for ${t.insightCategory}.`,
+        severity: "LOW" as const,
+      })),
+    ...claimVerificationGaps,
+  ];
 
   const categoryInsights = Array.from(new Set(turns.map((t) => t.insightCategory || "General"))).map(
     (cat) => {

@@ -72,11 +72,11 @@ export const SCREENING_TEMPLATES: ScreeningTemplateDefinition[] = [
     recommendedModelId: "claude-haiku-5.5",
     piiConfig: {
       collectEmail: true,
-      collectAge: true,
+      collectAge: false,
       collectCountry: true,
-      collectPhone: true,
-      collectRace: true,
-      collectGender: true,
+      collectPhone: false,
+      collectRace: false,
+      collectGender: false,
       hidePiiFromAiAndReports: true,
     },
     defaultDoc:
@@ -612,11 +612,11 @@ export const SCREENING_TEMPLATES: ScreeningTemplateDefinition[] = [
     recommendedModelId: "claude-haiku-5.5",
     piiConfig: {
       collectEmail: true,
-      collectAge: true,
+      collectAge: false,
       collectCountry: true,
-      collectPhone: true,
-      collectRace: true,
-      collectGender: true,
+      collectPhone: false,
+      collectRace: false,
+      collectGender: false,
       hidePiiFromAiAndReports: true,
     },
     defaultDoc:

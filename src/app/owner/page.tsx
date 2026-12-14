@@ -110,14 +110,14 @@ function OwnerStudioContent() {
   const [ollamaModelTag, setOllamaModelTag] = useState<string>("llama3");
   const [ollamaBaseUrl, setOllamaBaseUrl] = useState<string>("http://localhost:11434");
 
-  // Participant PII Intake & Anonymization Config
+  // Participant PII Intake & Anonymization Config (Privacy-by-design: no age/race/gender in hiring by default)
   const [piiConfig, setPiiConfig] = useState<ParticipantPiiConfig>({
     collectEmail: true,
-    collectAge: true,
+    collectAge: false,
     collectCountry: true,
-    collectPhone: true,
-    collectRace: true,
-    collectGender: true,
+    collectPhone: false,
+    collectRace: false,
+    collectGender: false,
     hidePiiFromAiAndReports: true,
   });
 
@@ -165,6 +165,15 @@ function OwnerStudioContent() {
       setObjective(preset.objective);
       setInsightCategoriesText(preset.categories);
       setDocText(preset.defaultDoc);
+    }
+    // Enforce data-minimization defaults by use case (never collect age/race/gender in hiring by default)
+    if (type === "CANDIDATE_INTERVIEW" || type === "COMPLIANCE_DIAGNOSTIC") {
+      setPiiConfig((prev) => ({
+        ...prev,
+        collectAge: false,
+        collectRace: false,
+        collectGender: false,
+      }));
     }
   };
 
@@ -829,24 +838,28 @@ function OwnerStudioContent() {
           {/* Step 9: Participant PII Intake & Masking Settings */}
           <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/80 border border-emerald-500/30 space-y-3">
             <label className="text-xs font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Lock className="w-4 h-4 text-emerald-400" /> 9. Top Intake Fields & PII Privacy Shield (Shown Above Survey)
+              <Lock className="w-4 h-4 text-emerald-400" /> 9. Top Intake Fields &amp; Jurisdiction Compliance Shield
             </label>
             <p className="text-[11px] text-slate-400">
-              Email, Age, and Country are collected at the top of the screening link. Configure optional demographic fields and enforce PII masking.
+              Data-minimization by default: employment and recruitment screenings exclude age, race, and gender unless explicitly opted in for decoupled EEO compliance.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Email (Required)</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Age (Required)</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Country (Required)</span>
-              </div>
+              <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={piiConfig.collectEmail}
+                  onChange={(e) => setPiiConfig({ ...piiConfig, collectEmail: e.target.checked })}
+                />
+                <span>Email (Recommended)</span>
+              </label>
+              <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={piiConfig.collectCountry}
+                  onChange={(e) => setPiiConfig({ ...piiConfig, collectCountry: e.target.checked })}
+                />
+                <span>Country / Region</span>
+              </label>
               <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -854,6 +867,14 @@ function OwnerStudioContent() {
                   onChange={(e) => setPiiConfig({ ...piiConfig, collectPhone: e.target.checked })}
                 />
                 <span>Phone (Optional)</span>
+              </label>
+              <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={piiConfig.collectAge}
+                  onChange={(e) => setPiiConfig({ ...piiConfig, collectAge: e.target.checked })}
+                />
+                <span>Age / Bracket (Optional)</span>
               </label>
               <label className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-2 cursor-pointer">
                 <input
@@ -877,9 +898,19 @@ function OwnerStudioContent() {
                   checked={piiConfig.hidePiiFromAiAndReports}
                   onChange={(e) => setPiiConfig({ ...piiConfig, hidePiiFromAiAndReports: e.target.checked })}
                 />
-                <span>Hide PII in AI & Shared Reports (Default On)</span>
+                <span>Hide PII in AI &amp; Shared Reports (Default On)</span>
               </label>
             </div>
+            {(selectedUseCase === "CANDIDATE_INTERVIEW" ||
+              /talent|recruit|hiring|leadership|candidate/i.test(effectiveDomain)) &&
+              (piiConfig.collectAge || piiConfig.collectRace || piiConfig.collectGender) && (
+                <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 text-[11px] text-amber-200 flex items-start gap-2">
+                  <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Employment &amp; Data Protection Warning:</strong> Collecting age, race, or gender in recruitment screenings can create EEOC, EU AI Act Annex III, and GDPR/PDPA anti-discrimination exposure. Uncheck protected-class fields unless required for legally isolated EEO reporting.
+                  </span>
+                </div>
+              )}
           </div>
 
           {/* AI Auto-Architect Trigger */}

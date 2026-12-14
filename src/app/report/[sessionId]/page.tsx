@@ -54,7 +54,7 @@ import {
   ParticipantIntakeData,
   ReportInsightFactors,
 } from "@/types";
-import { coerceDisplayText, coerceStringList } from "@/lib/insight-factors";
+import { coerceDisplayText, coerceStringList, detectUncorroboratedNumericClaims } from "@/lib/insight-factors";
 import AdminAuthGate from "@/components/AdminAuthGate";
 
 interface ReportPayload {
@@ -161,10 +161,21 @@ function ScreeningReportContent() {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(false);
 
-  // Admin Verification State
-  const [verifierName, setVerifierName] = useState("Administrator");
+  // Accountable Human-in-the-Loop (HITL) Judgment State
+  const [verifierName, setVerifierName] = useState("");
+  const [reviewerRole, setReviewerRole] = useState("Hiring Panel Chair / Executive Owner");
+  const [decisionOutcome, setDecisionOutcome] = useState<
+    "CONFIRMED_AFTER_REVIEW" | "MODIFIED_OVERRIDE" | "HOLD_PENDING_CORROBORATION" | "REJECTED_BY_HUMAN"
+  >("CONFIRMED_AFTER_REVIEW");
+  const [humanOverrideScore, setHumanOverrideScore] = useState("");
+  const [humanOverrideVerdict, setHumanOverrideVerdict] = useState("");
+  const [attestTranscript, setAttestTranscript] = useState(false);
+  const [attestClaims, setAttestClaims] = useState(false);
+  const [attestCompliance, setAttestCompliance] = useState(false);
   const [adminNotes, setAdminNotes] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const [verificationError, setVerificationError] = useState("");
+  const [verificationSuccess, setVerificationSuccess] = useState("");
 
   // Share Panel & PII Visibility State
   const [showSharePanel, setShowSharePanel] = useState(false);
@@ -189,6 +200,23 @@ function ScreeningReportContent() {
           if (data.adminVerification?.verifiedBy) {
             setVerifierName(data.adminVerification.verifiedBy);
           }
+          if (data.adminVerification?.reviewerRole) {
+            setReviewerRole(data.adminVerification.reviewerRole);
+          }
+          if (data.adminVerification?.decisionOutcome) {
+            setDecisionOutcome(data.adminVerification.decisionOutcome);
+          }
+          if (data.adminVerification?.humanOverrideScore !== undefined) {
+            setHumanOverrideScore(String(data.adminVerification.humanOverrideScore));
+          }
+          if (data.adminVerification?.humanOverrideVerdict) {
+            setHumanOverrideVerdict(data.adminVerification.humanOverrideVerdict);
+          }
+          if (data.adminVerification?.attestationChecks) {
+            setAttestTranscript(Boolean(data.adminVerification.attestationChecks.reviewedVerbatimTranscript));
+            setAttestClaims(Boolean(data.adminVerification.attestationChecks.checkedUnverifiedClaims));
+            setAttestCompliance(Boolean(data.adminVerification.attestationChecks.confirmedLegalCompliance));
+          }
           if (data.adminVerification?.adminNotes) {
             setAdminNotes(data.adminVerification.adminNotes);
           }
@@ -199,6 +227,8 @@ function ScreeningReportContent() {
 
   const handleToggleVerification = async (verified: boolean) => {
     if (!report) return;
+    setVerificationError("");
+    setVerificationSuccess("");
     setVerifying(true);
     try {
       const res = await fetch(`/api/report/${sessionId}`, {
@@ -206,16 +236,40 @@ function ScreeningReportContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           verified,
-          verifiedBy: verifierName.trim() || "Administrator",
+          verifiedBy: verifierName.trim() || "Authorized Reviewer",
+          reviewerRole: reviewerRole.trim(),
+          decisionOutcome: verified ? decisionOutcome : "HOLD_PENDING_CORROBORATION",
+          humanOverrideScore:
+            decisionOutcome === "MODIFIED_OVERRIDE" && humanOverrideScore.trim() !== ""
+              ? Number(humanOverrideScore)
+              : undefined,
+          humanOverrideVerdict:
+            decisionOutcome === "MODIFIED_OVERRIDE" && humanOverrideVerdict.trim() !== ""
+              ? humanOverrideVerdict.trim()
+              : undefined,
+          attestationChecks: {
+            reviewedVerbatimTranscript: attestTranscript,
+            checkedUnverifiedClaims: attestClaims,
+            confirmedLegalCompliance: attestCompliance,
+          },
           adminNotes: adminNotes.trim(),
         }),
       });
       const data = await res.json();
-      if (res.ok && data.adminVerification) {
-        setReport({ ...report, adminVerification: data.adminVerification });
+      if (!res.ok) {
+        setVerificationError(data.error || "Could not record human decision sign-off.");
+      } else if (data.adminVerification) {
+        setReport({
+          ...report,
+          adminVerification: data.adminVerification,
+          ...(data.overall_score !== undefined ? { overall_score: data.overall_score } : {}),
+          ...(data.verdict_status ? { verdict_status: data.verdict_status } : {}),
+        });
+        setVerificationSuccess("Accountable human judgment & audit record saved.");
       }
     } catch (e) {
       console.error("Failed updating verification:", e);
+      setVerificationError("Network error while saving human judgment record.");
     } finally {
       setVerifying(false);
     }
@@ -708,6 +762,15 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
             </div>
           )}
 
+          {/* NON-BINDING AI DECISION-SUPPORT & EVIDENTIARY DISCLOSURE */}
+          <div className="p-3.5 rounded-2xl bg-amber-950/25 border border-amber-500/35 text-[11px] text-amber-100/90 flex items-start gap-2.5 leading-relaxed">
+            <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <strong className="text-amber-300">Non-Binding AI Decision Support &amp; Epistemic Notice:</strong>{" "}
+              Metrics reflect automated rubric scoring of <em>self-reported participant statements</em>, not independently audited proof. Uncorroborated ROI/performance figures require documentary evidence or reference checks. Final hiring, compliance, or commercial decisions remain solely the responsibility of qualified human decision-makers.
+            </div>
+          </div>
+
           {/* TOP ANALYTICS DASHBOARD: KPI SUMMARY CARDS */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-slate-950/70 border border-indigo-500/30 space-y-1">
@@ -1010,45 +1073,163 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
             </div>
           )}
 
-          {/* ADMINISTRATOR VERIFICATION WORKFLOW PANEL */}
+          {/* ACCOUNTABLE HUMAN-IN-THE-LOOP (HITL) DECISION & ATTESTATION PANEL */}
           {isAdminMode && (
-            <div className="p-4 rounded-2xl bg-slate-900/80 border border-indigo-500/30 space-y-3 print:hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <BadgeCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Administrator Report Verification Control</span>
+            <div className="p-5 rounded-2xl bg-slate-900/85 border border-indigo-500/35 space-y-4 print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                  <div className="text-xs font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <BadgeCheck className="w-4 h-4 text-emerald-400" />
+                    <span>Accountable Human Judgment &amp; Decision Sign-Off</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Requires accountable executive/professional role, corroboration attestations, and written rationale (supports manual score &amp; verdict override).
+                  </p>
                 </div>
                 {report.adminVerification?.verified && report.adminVerification.verifiedAt && (
-                  <span className="text-[11px] text-emerald-300 font-mono">
-                    Verified on {new Date(report.adminVerification.verifiedAt).toLocaleString()}
+                  <span className="text-[11px] text-emerald-300 font-mono bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-500/30">
+                    {report.adminVerification.decisionOutcome?.replace(/_/g, " ") || "SIGNED OFF"} •{" "}
+                    {new Date(report.adminVerification.verifiedAt).toLocaleString()}
                   </span>
                 )}
               </div>
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <input
-                  type="text"
-                  value={verifierName}
-                  onChange={(e) => setVerifierName(e.target.value)}
-                  placeholder="Verifier Name (e.g., HR Admin)"
-                  className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
-                />
-                <input
-                  type="text"
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 block">
+                    Decision-Maker Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={verifierName}
+                    onChange={(e) => setVerifierName(e.target.value)}
+                    placeholder="e.g., Sarah Tan"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 block">
+                    Professional Role / Authority *
+                  </label>
+                  <input
+                    type="text"
+                    value={reviewerRole}
+                    onChange={(e) => setReviewerRole(e.target.value)}
+                    placeholder="e.g., Hiring Panel Chair / CCO / Legal Counsel"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 block">
+                    Independent Judgment Outcome
+                  </label>
+                  <select
+                    value={decisionOutcome}
+                    onChange={(e) => setDecisionOutcome(e.target.value as any)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  >
+                    <option value="CONFIRMED_AFTER_REVIEW">Confirm AI Findings After Independent Review</option>
+                    <option value="MODIFIED_OVERRIDE">Override AI Score &amp; Verdict (Human Prevails)</option>
+                    <option value="HOLD_PENDING_CORROBORATION">Hold Pending Reference / Document Corroboration</option>
+                    <option value="REJECTED_BY_HUMAN">Reject / Decline After Human Review</option>
+                  </select>
+                </div>
+              </div>
+
+              {decisionOutcome === "MODIFIED_OVERRIDE" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/35">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase text-indigo-300 block">
+                      Human Override Score (0–100)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={humanOverrideScore}
+                      onChange={(e) => setHumanOverrideScore(e.target.value)}
+                      placeholder={String(report.overall_score)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase text-indigo-300 block">
+                      Human Override Verdict Label
+                    </label>
+                    <input
+                      type="text"
+                      value={humanOverrideVerdict}
+                      onChange={(e) => setHumanOverrideVerdict(e.target.value)}
+                      placeholder="e.g., QUALIFIED_AFTER_PANEL_CHECK or CONDITIONAL"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase text-slate-400 block">
+                  Written Judgment Rationale &amp; Verification Notes *
+                </label>
+                <textarea
+                  rows={2}
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
-                  placeholder="Administrator verification notes or panel decision..."
-                  className="md:col-span-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  placeholder="Record specific evidence verified, reference checks completed, or why you confirmed/overrode AI findings..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
                 />
               </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px]">
+                <label className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-start gap-2 cursor-pointer text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={attestTranscript}
+                    onChange={(e) => setAttestTranscript(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>Reviewed verbatim transcript &amp; ASR notes</span>
+                </label>
+                <label className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-start gap-2 cursor-pointer text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={attestClaims}
+                    onChange={(e) => setAttestClaims(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>Assessed unverified ROI/metric claims separately</span>
+                </label>
+                <label className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-start gap-2 cursor-pointer text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={attestCompliance}
+                    onChange={(e) => setAttestCompliance(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>Confirmed fair-use &amp; jurisdiction compliance</span>
+                </label>
+              </div>
+
+              {verificationError && (
+                <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-500/40 rounded-lg px-3 py-2">
+                  {verificationError}
+                </div>
+              )}
+              {verificationSuccess && (
+                <div className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/40 rounded-lg px-3 py-2">
+                  {verificationSuccess}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={verifying}
-                  onClick={() => handleToggleVerification(true)}
+                  onClick={() => handleToggleVerification(decisionOutcome !== "HOLD_PENDING_CORROBORATION" && decisionOutcome !== "REJECTED_BY_HUMAN")}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{report.adminVerification?.verified ? "Update Admin Verification" : "Verify & Approve Report"}</span>
+                  <span>{verifying ? "Recording Decision..." : "Record Accountable Decision & Audit Log"}</span>
                 </button>
                 {report.adminVerification?.verified && (
                   <button
@@ -1057,10 +1238,32 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
                     onClick={() => handleToggleVerification(false)}
                     className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs"
                   >
-                    Revoke Verification
+                    Place Back on Hold
                   </button>
                 )}
               </div>
+
+              {report.adminVerification?.auditTrail && report.adminVerification.auditTrail.length > 0 && (
+                <div className="pt-3 border-t border-slate-800 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Decision Accountability Audit Trail ({report.adminVerification.auditTrail.length})
+                  </div>
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {report.adminVerification.auditTrail.map((entry, aIdx) => (
+                      <div key={aIdx} className="text-[11px] bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-slate-200">
+                          <strong className="text-indigo-300">{entry.action.replace(/_/g, " ")}</strong> by{" "}
+                          <strong>{entry.actorName}</strong> ({entry.actorRole})
+                          {entry.scoreOverride !== undefined ? ` • Override Score: ${entry.scoreOverride}/100` : ""}
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500">
+                          {new Date(entry.timestamp).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1200,25 +1403,36 @@ Sentiment: ${t.sentimentFlag}`).join("\n\n")}
           <div className="rounded-3xl p-6 bg-emerald-950/20 border border-emerald-900/30 space-y-4">
             <h2 className="text-sm font-bold text-emerald-400 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Positive
-              Indicators & Verified Strengths ({report.positive_indicators?.length || 0})
+              Rubric Signals &amp; Participant Claims ({report.positive_indicators?.length || 0})
             </h2>
             <div className="space-y-3">
-              {(report.positive_indicators || []).map((item, idx) => (
-                <div
-                  key={idx}
-                  className="p-3.5 bg-slate-900/80 rounded-xl border border-emerald-900/40 space-y-1"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold text-emerald-300">
-                    <span>{coerceDisplayText(item.title)}</span>
-                    <span className="text-[10px] font-mono text-emerald-400/80">
-                      [{coerceDisplayText(item.category)}]
-                    </span>
+              {(report.positive_indicators || []).map((item, idx) => {
+                const evText = coerceDisplayText(item.evidence);
+                const numericClaims = detectUncorroboratedNumericClaims(evText);
+                return (
+                  <div
+                    key={idx}
+                    className="p-3.5 bg-slate-900/80 rounded-xl border border-emerald-900/40 space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-semibold text-emerald-300">
+                      <span>{coerceDisplayText(item.title)}</span>
+                      <div className="flex items-center gap-1.5">
+                        {numericClaims.length > 0 && (
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">
+                            Self-Reported • Verify ({numericClaims[0]})
+                          </span>
+                        )}
+                        <span className="text-[10px] font-mono text-emerald-400/80">
+                          [{coerceDisplayText(item.category)}]
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed italic">
+                      "{evText}"
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed italic">
-                    "{coerceDisplayText(item.evidence)}"
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

@@ -116,6 +116,7 @@ export interface InsightQuestion {
 export interface CampaignBlueprint {
   campaign_id: string;
   slug: string;
+  use_case_type?: string;
   domain_category: string;
   audience_type: string;
   title: string;
@@ -196,16 +197,22 @@ export default function ScreeningRunner({
   const [gatekeeperError, setGatekeeperError] = useState<string>("");
   const [tosAccepted, setTosAccepted] = useState(false);
 
-  // Participant PII Intake & Anonymization State (Top of Survey / Questionnaire)
+  // Participant PII Intake & Anonymization State (Privacy-by-design: never require age or profile demographics in hiring)
+  const isEmploymentScreening =
+    campaign.use_case_type === "CANDIDATE_INTERVIEW" ||
+    /talent|recruit|hiring|leadership|candidate/i.test(campaign.domain_category || "");
   const piiSettings = campaign.pii_config || {
     collectEmail: true,
-    collectAge: true,
+    collectAge: !isEmploymentScreening,
     collectCountry: true,
-    collectPhone: true,
-    collectRace: true,
-    collectGender: true,
+    collectPhone: false,
+    collectRace: false,
+    collectGender: false,
     hidePiiFromAiAndReports: true,
   };
+  const showAgeField = !isEmploymentScreening && piiSettings.collectAge === true;
+  const showRaceField = !isEmploymentScreening && piiSettings.collectRace === true;
+  const showGenderField = !isEmploymentScreening && piiSettings.collectGender === true;
   const [intakeName, setIntakeName] = useState(participantName);
   const [intakeEmail, setIntakeEmail] = useState(participantEmail);
   const [intakeAge, setIntakeAge] = useState("");
@@ -1255,19 +1262,18 @@ export default function ScreeningRunner({
               </div>
             )}
 
-            {piiSettings.collectAge !== false && (
+            {showAgeField && (
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300 block">
-                  Age <span className="text-rose-400">*</span>
+                  Age / Bracket <span className="text-slate-500 font-normal">(Optional)</span>
                 </label>
                 <input
                   type="number"
-                  required
-                  min={13}
+                  min={18}
                   max={120}
                   value={intakeAge}
                   onChange={(e) => setIntakeAge(e.target.value)}
-                  placeholder="Enter your age"
+                  placeholder="Optional (e.g., 35)"
                   className="w-full bg-slate-900 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -1276,7 +1282,7 @@ export default function ScreeningRunner({
             {piiSettings.collectCountry !== false && (
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300 block">
-                  Country <span className="text-rose-400">*</span>
+                  Jurisdiction / Country <span className="text-rose-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -1317,7 +1323,7 @@ export default function ScreeningRunner({
               </div>
             )}
 
-            {piiSettings.collectRace !== false && (
+            {showRaceField && (
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300 block">
                   Race / Ethnicity <span className="text-slate-500 font-normal">(Optional)</span>
@@ -1340,7 +1346,7 @@ export default function ScreeningRunner({
               </div>
             )}
 
-            {piiSettings.collectGender && (
+            {showGenderField && (
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-300 block">
                   Gender <span className="text-slate-500 font-normal">(Optional)</span>
@@ -1359,6 +1365,12 @@ export default function ScreeningRunner({
               </div>
             )}
           </div>
+
+          {isEmploymentScreening && (
+            <div className="p-2.5 rounded-xl bg-indigo-950/30 border border-indigo-500/30 text-[11px] text-indigo-200">
+              <strong>Fair Hiring &amp; Data Minimization:</strong> Protected-class attributes (age, race, and gender) are automatically excluded from this recruitment assessment to align with anti-discrimination and data protection principles.
+            </div>
+          )}
 
           <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 cursor-pointer">
             <input

@@ -151,11 +151,11 @@ Synthesize Stage 1 gatekeeper checks, Stage 2 validated screening turns, and the
 Total Points Earned: ${totalPointsEarned} / ${totalPointsPossible} (${pointsPercentage}%).
 
 Guidelines (return valid JSON matching these exact top-level keys):
-1. "verdict_status": string (e.g., "HIGHLY_QUALIFIED_LOW_RISK", "QUALIFIED_WITH_CAVEATS", or "HIGH_ALIGNMENT_GROWTH_READY") and "overall_score" (number 0-100) reflecting analytical depth and strategic fit.
-2. "executive_summary": a single plain text string (do NOT return an object) summarizing key outcomes, strengths, and critical gaps.
-3. "positive_indicators": array of { "title": string, "evidence": string, "category": string } grounded strictly in transcript evidence.
-4. "negative_indicators_and_gaps": array of { "title": string, "detail": string, "severity": "LOW" | "MODERATE" | "HIGH" } grounded strictly in transcript evidence.
-5. "category_insights": array of { "category": string, "score": number (0-100), "risk_or_confidence_label": string, "digested_narrative": string, "key_entities_and_metrics": string[] }.
+1. "verdict_status": string (e.g., "CONDITIONAL_PENDING_VERIFICATION", "QUALIFIED_WITH_CAVEATS", or "HIGH_ALIGNMENT_GROWTH_READY") and "overall_score" (number 0-100) reflecting analytical depth, rubric differentiation, and evidentiary caution. Never treat self-reported claims as verified proof.
+2. "executive_summary": a single plain text string (do NOT return an object) summarizing key outcomes, strengths, and explicitly stating which quantitative claims (such as ROI percentages or turnaround improvements) remain unverified self-reports pending human corroboration.
+3. "positive_indicators": array of { "title": string, "evidence": string, "category": string } grounded strictly in transcript evidence; label self-reported metrics as "(Self-Reported Claim)" rather than "Proved".
+4. "negative_indicators_and_gaps": array of { "title": string, "detail": string, "severity": "LOW" | "MODERATE" | "HIGH" } grounded strictly in transcript evidence — include any uncorroborated quantitative ROI/performance claims requiring independent verification.
+5. "category_insights": array of { "category": string, "score": number (0-100), "risk_or_confidence_label": string, "digested_narrative": string, "key_entities_and_metrics": string[] }. Each category score MUST be independently justified from its specific rubric turn(s) — never clone identical scores across distinct categories.
 6. "strategic_options": 3 distinct strategic decision options (Option A Recommended, Option B Conditional, Option C Alternative) with explicit "option_label", "fit_tag", "timeline", "priority", "owner", "trade_offs", "expected_outcome_kpi", "rationale", "recommended_actions" (string[]), and "dimension_impacts" (array of { "dimension", "current_value", "target_value", "segment_focus" }), plus a 3-horizon "progressive_roadmap" with { "phase", "timeframe", "owner", "focus_dimensions", "target_kpi", "objectives" }.
 7. "insight_factors": JSON object summarizing multi-factor survey intelligence segmented by:
    - "age_cohort": respondent age cohort bracket & implication summary ("age_cohort_summary")
