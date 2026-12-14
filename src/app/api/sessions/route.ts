@@ -5,6 +5,7 @@ import {
   getAllReports,
   getCampaignBySlug,
   saveSession,
+  deleteSurveysBySessionIds,
   getStorageStatus,
 } from '@/lib/db';
 import { createReportShareToken, getAuthenticatedUser } from '@/lib/admin-auth';
@@ -150,5 +151,43 @@ export async function POST(req: Request) {
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+// Super Admin: Permanently delete one or selected surveys (sessions, transcripts & reports)
+export async function DELETE(req: Request) {
+  try {
+    const actor = await getAuthenticatedUser();
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+    }
+    if (!actor.isSuperAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Only a Super Administrator can permanently remove surveys from the database.' },
+        { status: 403 }
+      );
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const rawIds: unknown = body?.sessionIds ?? (body?.sessionId ? [body.sessionId] : []);
+    const sessionIds = Array.isArray(rawIds)
+      ? rawIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+
+    if (sessionIds.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'At least one sessionId is required for deletion.' },
+        { status: 400 }
+      );
+    }
+
+    const result = await deleteSurveysBySessionIds(sessionIds);
+    return NextResponse.json({
+      success: true,
+      deletedCount: result.deletedCount,
+      deletedIds: result.deletedIds,
+    });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message || 'Failed to delete surveys' }, { status: 500 });
   }
 }

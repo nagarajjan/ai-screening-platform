@@ -34,6 +34,7 @@ import {
   BarChart3,
   CheckSquare,
   Square,
+  Trash2,
 } from 'lucide-react';
 import { Campaign, Session, ScreeningReport } from '@/types';
 import { coerceDisplayText } from '@/lib/insight-factors';
@@ -89,6 +90,20 @@ function OwnerDashboardContent() {
   } | null>(null);
   const [copiedReportLink, setCopiedReportLink] = useState(false);
   const [downloadMenuSid, setDownloadMenuSid] = useState<string | null>(null);
+
+  // Super Admin Deletion Modals & Feedback
+  const [deleteScreenModal, setDeleteScreenModal] = useState<{
+    slug: string;
+    title: string;
+    sessionCount: number;
+    deleteSurveys: boolean;
+  } | null>(null);
+  const [deleteSurveysModal, setDeleteSurveysModal] = useState<{
+    sessionIds: string[];
+    label: string;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteBanner, setDeleteBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     async function loadDashboardData() {
@@ -385,6 +400,95 @@ function OwnerDashboardContent() {
     setConsolidatedScope('all');
   };
 
+  const selectAllVisibleSurveys = () => {
+    const ids = filteredItems.map((item) => item.sess.id);
+    setSelectedCompletedIds(ids);
+  };
+
+  const handleConfirmDeleteScreen = async () => {
+    if (!deleteScreenModal) return;
+    setIsDeleting(true);
+    setDeleteBanner(null);
+    try {
+      const { slug, title, deleteSurveys } = deleteScreenModal;
+      const res = await fetch(
+        `/api/campaigns/${encodeURIComponent(slug)}?deleteSurveys=${deleteSurveys ? 'true' : 'false'}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setDeleteBanner({ type: 'error', text: data.error || 'Failed to delete screen.' });
+      } else {
+        setCampaigns((prev) => prev.filter((c) => c.slug.toLowerCase() !== slug.toLowerCase()));
+        if (deleteSurveys) {
+          const removedIds = new Set(
+            sessions
+              .filter((s) => s.campaignSlug.toLowerCase() === slug.toLowerCase())
+              .map((s) => s.id)
+          );
+          setSessions((prev) => prev.filter((s) => s.campaignSlug.toLowerCase() !== slug.toLowerCase()));
+          setReports((prev) => prev.filter((r) => r.campaignSlug.toLowerCase() !== slug.toLowerCase()));
+          setSelectedCompletedIds((prev) => prev.filter((id) => !removedIds.has(id)));
+        }
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.removeItem(`campaign_${slug}`);
+            const localCampaigns: Campaign[] = JSON.parse(
+              localStorage.getItem('ai_screening_local_campaigns') || '[]'
+            );
+            localStorage.setItem(
+              'ai_screening_local_campaigns',
+              JSON.stringify(localCampaigns.filter((c) => c.slug.toLowerCase() !== slug.toLowerCase()))
+            );
+          } catch {}
+        }
+        setDeleteBanner({
+          type: 'success',
+          text: `Removed screen "${title}"${
+            deleteSurveys ? ` and ${data.deletedSessionsCount || 0} associated survey record(s)` : ''
+          } from the platform.`,
+        });
+        setDeleteScreenModal(null);
+      }
+    } catch (e: any) {
+      setDeleteBanner({ type: 'error', text: e?.message || 'Network error deleting screen.' });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleConfirmDeleteSurveys = async () => {
+    if (!deleteSurveysModal || deleteSurveysModal.sessionIds.length === 0) return;
+    setIsDeleting(true);
+    setDeleteBanner(null);
+    try {
+      const targetIds = deleteSurveysModal.sessionIds;
+      const res = await fetch('/api/sessions', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionIds: targetIds }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setDeleteBanner({ type: 'error', text: data.error || 'Failed to delete selected surveys.' });
+      } else {
+        const idSet = new Set(targetIds);
+        setSessions((prev) => prev.filter((s) => !idSet.has(s.id)));
+        setReports((prev) => prev.filter((r) => !idSet.has(r.sessionId)));
+        setSelectedCompletedIds((prev) => prev.filter((id) => !idSet.has(id)));
+        setDeleteBanner({
+          type: 'success',
+          text: `Permanently removed ${data.deletedCount || targetIds.length} survey record(s) and associated reports from the database.`,
+        });
+        setDeleteSurveysModal(null);
+      }
+    } catch (e: any) {
+      setDeleteBanner({ type: 'error', text: e?.message || 'Network error deleting surveys.' });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const consolidatedHref = useMemo(() => {
     const params = new URLSearchParams();
     params.set('category', selectedCategory);
@@ -436,7 +540,8 @@ function OwnerDashboardContent() {
       );
 
     const isCompletedReport = sess.status === 'COMPLETED' && Boolean(report);
-    const isChecked = isCompletedReport && activeSelectedIds.includes(sess.id);
+    const canSelectRow = isCompletedReport || Boolean(authUser?.isSuperAdmin);
+    const isChecked = canSelectRow && selectedCompletedIds.includes(sess.id);
 
     return (
       <div
@@ -449,7 +554,7 @@ function OwnerDashboardContent() {
       >
         <div className="space-y-1.5 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            {isCompletedReport && (
+            {canSelectRow && (
               <button
                 type="button"
                 onClick={() => toggleCompletedSelection(sess.id)}
@@ -458,7 +563,7 @@ function OwnerDashboardContent() {
                     ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
                     : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
                 }`}
-                title="Include/exclude in Consolidated Report"
+                title="Select for Consolidated Report or Super Admin Removal"
               >
                 {isChecked ? <CheckSquare className="w-3.5 h-3.5 text-cyan-300" /> : <Square className="w-3.5 h-3.5" />}
                 <span>{isChecked ? 'Selected' : 'Select'}</span>
@@ -607,6 +712,22 @@ function OwnerDashboardContent() {
               <span>{sess.status === 'NOT_STARTED' ? 'Send / Remind' : 'Resend Link'}</span>
             </button>
           ) : null}
+
+          {authUser?.isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() =>
+                setDeleteSurveysModal({
+                  sessionIds: [sess.id],
+                  label: `${sess.id} (${sess.participantName || report?.candidateName || 'Participant'})`,
+                })
+              }
+              className="inline-flex items-center gap-1 p-1.5 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-500/35 text-xs transition-colors"
+              title="Super Admin: Delete this survey record from database"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
     );
@@ -835,6 +956,23 @@ function OwnerDashboardContent() {
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                     </Link>
+                    {authUser?.isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteScreenModal({
+                            slug: camp.slug,
+                            title: camp.title,
+                            sessionCount: campaignSessions.length,
+                            deleteSurveys: true,
+                          })
+                        }
+                        className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border border-rose-500/40 text-xs transition-colors"
+                        title="Super Admin: Delete Screen & Associated Surveys"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -1110,6 +1248,69 @@ function OwnerDashboardContent() {
               )}
             </div>
           </div>
+
+          {deleteBanner && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                deleteBanner.type === 'success'
+                  ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-200'
+                  : 'bg-rose-950/35 border-rose-500/35 text-rose-200'
+              }`}
+            >
+              <span>{deleteBanner.text}</span>
+              <button
+                type="button"
+                onClick={() => setDeleteBanner(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {authUser?.isSuperAdmin && filteredItems.length > 0 && (
+            <div className="p-3 rounded-2xl bg-rose-950/15 border border-rose-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-rose-200">
+                <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                <span>
+                  <strong>Super Admin Database Cleanup:</strong> Select any surveys below to permanently remove them (or delete an entire screen above).
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={selectAllVisibleSurveys}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold"
+                >
+                  Select All Visible ({filteredItems.length})
+                </button>
+                {selectedCompletedIds.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={clearSelectedCompleted}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[11px]"
+                    >
+                      Clear ({selectedCompletedIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteSurveysModal({
+                          sessionIds: selectedCompletedIds,
+                          label: `${selectedCompletedIds.length} selected survey record(s)`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] shadow-md transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Selected Surveys ({selectedCompletedIds.length})</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -1248,6 +1449,107 @@ function OwnerDashboardContent() {
           isOpen={isUsersModalOpen}
           onClose={() => setIsUsersModalOpen(false)}
         />
+      )}
+
+      {/* Super Admin: Delete Screen & Associated Surveys Confirmation Modal */}
+      {authUser?.isSuperAdmin && deleteScreenModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="max-w-md w-full glass-panel p-6 rounded-3xl border border-rose-500/40 bg-[#0b1120] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-rose-300 flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-rose-400" />
+                <span>Delete Screen from Platform</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteScreenModal(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to permanently remove the screen{' '}
+              <strong className="text-white">{deleteScreenModal.title}</strong> (
+              <code className="text-indigo-300">{deleteScreenModal.slug}</code>)?
+            </p>
+            <label className="p-3 rounded-xl bg-rose-950/25 border border-rose-500/30 flex items-start gap-2.5 text-xs text-rose-100 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={deleteScreenModal.deleteSurveys}
+                onChange={(e) =>
+                  setDeleteScreenModal({ ...deleteScreenModal, deleteSurveys: e.target.checked })
+                }
+                className="mt-0.5"
+              />
+              <span>
+                Also permanently delete all <strong>{deleteScreenModal.sessionCount}</strong> associated survey session(s), transcripts, and reports from the database.
+              </span>
+            </label>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteScreenModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDeleteScreen}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Deleting...' : 'Confirm Permanent Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Super Admin: Delete Selected Surveys Confirmation Modal */}
+      {authUser?.isSuperAdmin && deleteSurveysModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="max-w-md w-full glass-panel p-6 rounded-3xl border border-rose-500/40 bg-[#0b1120] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-rose-300 flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-rose-400" />
+                <span>Delete Survey Record(s)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteSurveysModal(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              This will permanently remove <strong className="text-white">{deleteSurveysModal.label}</strong> along with their transcripts and executive reports from the database. This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteSurveysModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDeleteSurveys}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Deleting...' : 'Delete Permanently'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

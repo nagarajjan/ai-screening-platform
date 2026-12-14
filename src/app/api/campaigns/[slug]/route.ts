@@ -27,18 +27,30 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ slug:
       return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
     }
     const { slug } = await params;
+    const { searchParams } = new URL(req.url);
+    const deleteSurveysParam = searchParams.get('deleteSurveys');
+    const deleteSurveys = deleteSurveysParam !== 'false';
+
     const existing = await getCampaignBySlug(slug);
     if (!existing) {
-      return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
+      return NextResponse.json({ success: false, error: 'Screen / campaign not found' }, { status: 404 });
     }
     if (!actor.isSuperAdmin && existing.ownerUserId !== actor.id) {
-      return NextResponse.json({ success: false, error: 'You can only delete your own campaigns' }, { status: 403 });
+      return NextResponse.json(
+        { success: false, error: 'Only a Super Admin or the screen owner can delete this screen.' },
+        { status: 403 }
+      );
     }
-    const deleted = await deleteCampaign(slug);
-    if (!deleted) {
-      return NextResponse.json({ success: false, error: 'Campaign not found' }, { status: 404 });
+
+    const result = await deleteCampaign(slug, { deleteSurveys });
+    if (!result.deletedCampaign) {
+      return NextResponse.json({ success: false, error: 'Screen / campaign not found' }, { status: 404 });
     }
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      deletedCampaign: result.deletedCampaign,
+      deletedSessionsCount: result.deletedSessionsCount,
+    });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

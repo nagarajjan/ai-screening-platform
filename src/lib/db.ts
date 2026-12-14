@@ -12,6 +12,8 @@ interface DatabaseSchema {
   transcriptTurns: TranscriptTurn[];
   reports: ScreeningReport[];
   users?: PlatformUser[];
+  deletedCampaignSlugs?: string[];
+  deletedSessionIds?: string[];
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -319,30 +321,33 @@ function getSeedDatabase(): DatabaseSchema {
 
 function mergeWithSeeds(parsed: DatabaseSchema, seeds: DatabaseSchema): { data: DatabaseSchema; changed: boolean } {
   let changed = false;
+  const deletedSlugs = new Set((parsed.deletedCampaignSlugs || []).map((s) => s.toLowerCase()));
+  const deletedSessionIds = new Set(parsed.deletedSessionIds || []);
 
   seeds.campaigns.forEach(c => {
-    if (!parsed.campaigns.some(pc => pc.slug.toLowerCase() === c.slug.toLowerCase())) {
+    const slugLower = c.slug.toLowerCase();
+    if (!deletedSlugs.has(slugLower) && !parsed.campaigns.some(pc => pc.slug.toLowerCase() === slugLower)) {
       parsed.campaigns.push(c);
       changed = true;
     }
   });
 
   seeds.sessions.forEach(s => {
-    if (!parsed.sessions.some(ps => ps.id === s.id)) {
+    if (!deletedSessionIds.has(s.id) && !parsed.sessions.some(ps => ps.id === s.id)) {
       parsed.sessions.push(s);
       changed = true;
     }
   });
 
   seeds.reports.forEach(r => {
-    if (!parsed.reports.some(pr => pr.sessionId === r.sessionId)) {
+    if (!deletedSessionIds.has(r.sessionId) && !parsed.reports.some(pr => pr.sessionId === r.sessionId)) {
       parsed.reports.push(r);
       changed = true;
     }
   });
 
   parsed.reports.forEach(r => {
-    if (!parsed.sessions.some(s => s.id === r.sessionId)) {
+    if (!deletedSessionIds.has(r.sessionId) && !parsed.sessions.some(s => s.id === r.sessionId)) {
       parsed.sessions.unshift({
         id: r.sessionId,
         campaignSlug: r.campaignSlug || 'ai-adoption-leader-2026',
@@ -420,10 +425,71 @@ function saveLocalDatabase(data: DatabaseSchema): void {
 }
 
 // ==========================================
+// Deletion Tombstones (Prevents deleted seed/KV records from reappearing)
+// ==========================================
+async function getTombstones(): Promise<{ campaigns: Set<string>; sessions: Set<string> }> {
+  const localDb = ensureLocalDatabase();
+  const campaigns = new Set((localDb.deletedCampaignSlugs || []).map((s) => s.toLowerCase()));
+  const sessions = new Set(localDb.deletedSessionIds || []);
+
+  if (getKvConfig()) {
+    const [rawC, rawS] = await Promise.all([
+      kvCommand<string | null>(['HGET', 'ai_screening:tombstones', 'campaigns']),
+      kvCommand<string | null>(['HGET', 'ai_screening:tombstones', 'sessions']),
+    ]);
+    if (rawC) {
+      try {
+        const arr = JSON.parse(rawC);
+        if (Array.isArray(arr)) arr.forEach((s) => campaigns.add(String(s).toLowerCase()));
+      } catch {}
+    }
+    if (rawS) {
+      try {
+        const arr = JSON.parse(rawS);
+        if (Array.isArray(arr)) arr.forEach((id) => sessions.add(String(id)));
+      } catch {}
+    }
+  }
+
+  return { campaigns, sessions };
+}
+
+async function updateTombstones(params: {
+  addCampaigns?: string[];
+  removeCampaigns?: string[];
+  addSessions?: string[];
+  removeSessions?: string[];
+}): Promise<void> {
+  const current = await getTombstones();
+  (params.addCampaigns || []).forEach((s) => current.campaigns.add(s.toLowerCase()));
+  (params.removeCampaigns || []).forEach((s) => current.campaigns.delete(s.toLowerCase()));
+  (params.addSessions || []).forEach((id) => current.sessions.add(id));
+  (params.removeSessions || []).forEach((id) => current.sessions.delete(id));
+
+  const campaignArr = Array.from(current.campaigns);
+  const sessionArr = Array.from(current.sessions);
+
+  const db = ensureLocalDatabase();
+  db.deletedCampaignSlugs = campaignArr;
+  db.deletedSessionIds = sessionArr;
+  saveLocalDatabase(db);
+
+  if (getKvConfig()) {
+    await Promise.all([
+      kvCommand(['HSET', 'ai_screening:tombstones', 'campaigns', JSON.stringify(campaignArr)]),
+      kvCommand(['HSET', 'ai_screening:tombstones', 'sessions', JSON.stringify(sessionArr)]),
+    ]);
+  }
+}
+
+// ==========================================
 // Campaign Operations
 // ==========================================
 export async function getAllCampaigns(): Promise<Campaign[]> {
-  const localDb = ensureLocalDatabase();
+  const [localDb, tombstones] = await Promise.all([
+    Promise.resolve(ensureLocalDatabase()),
+    getTombstones(),
+  ]);
   if (getKvConfig()) {
     const raw = await kvCommand(['HGETALL', 'ai_screening:campaigns']);
     const kvItems = kvHashToList<Campaign>(raw);
@@ -433,12 +499,16 @@ export async function getAllCampaigns(): Promise<Campaign[]> {
         merged.push(c);
       }
     }
-    return merged;
+    return merged.filter((c) => !tombstones.campaigns.has(c.slug.toLowerCase()));
   }
-  return localDb.campaigns;
+  return localDb.campaigns.filter((c) => !tombstones.campaigns.has(c.slug.toLowerCase()));
 }
 
 export async function getCampaignBySlug(slug: string): Promise<Campaign | null> {
+  const tombstones = await getTombstones();
+  if (tombstones.campaigns.has(slug.toLowerCase())) {
+    return null;
+  }
   if (getKvConfig()) {
     const raw = await kvCommand<string | null>(['HGET', 'ai_screening:campaigns', slug.toLowerCase()]);
     if (raw) {
@@ -460,6 +530,8 @@ export async function saveCampaign(campaign: Campaign): Promise<Campaign> {
     updatedAt: new Date().toISOString(),
   };
 
+  await updateTombstones({ removeCampaigns: [stamped.slug] });
+
   if (getKvConfig()) {
     await kvCommand(['HSET', 'ai_screening:campaigns', stamped.slug.toLowerCase(), JSON.stringify(stamped)]);
   }
@@ -477,27 +549,95 @@ export async function saveCampaign(campaign: Campaign): Promise<Campaign> {
   return stamped;
 }
 
-export async function deleteCampaign(slug: string): Promise<boolean> {
-  let deleted = false;
+export async function deleteSurveysBySessionIds(
+  sessionIds: string[]
+): Promise<{ deletedCount: number; deletedIds: string[] }> {
+  const uniqueIds = Array.from(new Set(sessionIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    return { deletedCount: 0, deletedIds: [] };
+  }
+
+  const targetSet = new Set(uniqueIds);
   if (getKvConfig()) {
-    const count = await kvCommand<number>(['HDEL', 'ai_screening:campaigns', slug.toLowerCase()]);
-    if (count && count > 0) deleted = true;
+    await Promise.all([
+      kvCommand(['HDEL', 'ai_screening:sessions', ...uniqueIds]),
+      kvCommand(['HDEL', 'ai_screening:turns', ...uniqueIds]),
+      kvCommand(['HDEL', 'ai_screening:reports', ...uniqueIds]),
+    ]);
+  }
+
+  const db = ensureLocalDatabase();
+  const matchedIds = new Set<string>(uniqueIds);
+  db.sessions = db.sessions.filter((s) => !targetSet.has(s.id));
+  db.transcriptTurns = db.transcriptTurns.filter((t) => !targetSet.has(t.sessionId));
+  db.reports = db.reports.filter((r) => !targetSet.has(r.sessionId));
+  saveLocalDatabase(db);
+
+  await updateTombstones({ addSessions: Array.from(matchedIds) });
+
+  return {
+    deletedCount: matchedIds.size,
+    deletedIds: Array.from(matchedIds),
+  };
+}
+
+export async function deleteCampaign(
+  slug: string,
+  options?: { deleteSurveys?: boolean }
+): Promise<{ deletedCampaign: boolean; deletedSessionsCount: number }> {
+  const slugLower = slug.toLowerCase();
+  const [allCampaigns, allSessions, allReports] = await Promise.all([
+    getAllCampaigns(),
+    getAllSessions(),
+    getAllReports(),
+  ]);
+
+  const existed = allCampaigns.some((c) => c.slug.toLowerCase() === slugLower);
+
+  if (getKvConfig()) {
+    await kvCommand<number>(['HDEL', 'ai_screening:campaigns', slugLower]);
   }
   const db = ensureLocalDatabase();
   const initialLength = db.campaigns.length;
-  db.campaigns = db.campaigns.filter(c => c.slug.toLowerCase() !== slug.toLowerCase());
+  db.campaigns = db.campaigns.filter((c) => c.slug.toLowerCase() !== slugLower);
   if (db.campaigns.length !== initialLength) {
     saveLocalDatabase(db);
-    deleted = true;
   }
-  return deleted;
+
+  await updateTombstones({ addCampaigns: [slugLower] });
+
+  let deletedSessionsCount = 0;
+  if (options?.deleteSurveys) {
+    const associatedIds = Array.from(
+      new Set([
+        ...allSessions
+          .filter((s) => (s.campaignSlug || '').toLowerCase() === slugLower)
+          .map((s) => s.id),
+        ...allReports
+          .filter((r) => (r.campaignSlug || '').toLowerCase() === slugLower)
+          .map((r) => r.sessionId),
+      ])
+    );
+    if (associatedIds.length > 0) {
+      const res = await deleteSurveysBySessionIds(associatedIds);
+      deletedSessionsCount = res.deletedCount;
+    }
+  }
+
+  return {
+    deletedCampaign: existed || db.campaigns.length !== initialLength,
+    deletedSessionsCount,
+  };
 }
 
 // ==========================================
 // Session Operations
 // ==========================================
 export async function getAllSessions(campaignSlug?: string): Promise<Session[]> {
-  const localDb = ensureLocalDatabase();
+  const [localDb, tombstones] = await Promise.all([
+    Promise.resolve(ensureLocalDatabase()),
+    getTombstones(),
+  ]);
   let list = [...localDb.sessions];
 
   if (getKvConfig()) {
@@ -510,6 +650,8 @@ export async function getAllSessions(campaignSlug?: string): Promise<Session[]> 
     }
   }
 
+  list = list.filter((s) => !tombstones.sessions.has(s.id));
+
   if (campaignSlug) {
     list = list.filter(s => s.campaignSlug.toLowerCase() === campaignSlug.toLowerCase());
   }
@@ -521,6 +663,8 @@ export async function getAllSessions(campaignSlug?: string): Promise<Session[]> 
 }
 
 export async function getSessionById(id: string): Promise<Session | null> {
+  const tombstones = await getTombstones();
+  if (tombstones.sessions.has(id)) return null;
   if (getKvConfig()) {
     const raw = await kvCommand<string | null>(['HGET', 'ai_screening:sessions', id]);
     if (raw) {
@@ -536,6 +680,7 @@ export async function getSessionById(id: string): Promise<Session | null> {
 }
 
 export async function saveSession(session: Session): Promise<Session> {
+  await updateTombstones({ removeSessions: [session.id] });
   if (getKvConfig()) {
     await kvCommand(['HSET', 'ai_screening:sessions', session.id, JSON.stringify(session)]);
   }
@@ -625,7 +770,10 @@ export async function saveTranscriptTurn(turn: TranscriptTurn): Promise<Transcri
 // Report Operations
 // ==========================================
 export async function getAllReports(): Promise<ScreeningReport[]> {
-  const localDb = ensureLocalDatabase();
+  const [localDb, tombstones] = await Promise.all([
+    Promise.resolve(ensureLocalDatabase()),
+    getTombstones(),
+  ]);
   const list = [...localDb.reports];
 
   if (getKvConfig()) {
@@ -638,10 +786,12 @@ export async function getAllReports(): Promise<ScreeningReport[]> {
     }
   }
 
-  return list;
+  return list.filter((r) => !tombstones.sessions.has(r.sessionId));
 }
 
 export async function getReportBySessionId(sessionId: string): Promise<ScreeningReport | null> {
+  const tombstones = await getTombstones();
+  if (tombstones.sessions.has(sessionId)) return null;
   if (getKvConfig()) {
     const raw = await kvCommand<string | null>(['HGET', 'ai_screening:reports', sessionId]);
     if (raw) {
@@ -660,6 +810,7 @@ export async function saveScreeningReport(
   report: ScreeningReport,
   sessionMeta?: Partial<Session>
 ): Promise<ScreeningReport> {
+  await updateTombstones({ removeSessions: [report.sessionId] });
   if (getKvConfig()) {
     await kvCommand(['HSET', 'ai_screening:reports', report.sessionId, JSON.stringify(report)]);
   }
